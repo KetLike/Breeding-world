@@ -1,0 +1,30 @@
+# Unity-generated files and local editor data
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/UserSettings/
+/MemoryCaptures/
+/Recordings/
+
+# Local build output
+/Build/
+/Builds/
+
+# Generated IDE projects and local settings
+/.vs/
+/.idea/
+/.gradle/
+/*.csproj
+/*.sln
+/*.slnx
+/*.suo
+/*.user
+/*.userprefs
+
+# Crash reports and OS metadata
+/sysinfo.txt
+/mono_crash.*
+.DS_Store
+Thumbs.db
+Desktop.ini
