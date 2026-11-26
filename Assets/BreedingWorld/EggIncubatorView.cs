@@ -1,0 +1,305 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using static BreedingWorld.NurseryUI;
+using static BreedingWorld.EggUi;
+
+namespace BreedingWorld
+{
+    [DisallowMultipleComponent]
+    public sealed class EggIncubatorView : MonoBehaviour
+    {
+        private const int SlotCount = FizzNurseryState.EggCapacity;
+        private const int HoldingCapacity = FizzNurseryState.IncubatorHoldingCapacity;
+
+        [SerializeField] private EggInventoryView inventory;
+        [SerializeField] private RectTransform topCage;
+
+        private sealed class IncubatorSlot
+        {
+            internal Button Button;
+            internal RawImage Preview;
+            internal Text State;
+            internal FizzEgg Egg;
+            internal Texture2D Texture;
+        }
+
+        private readonly IncubatorSlot[] slots = new IncubatorSlot[SlotCount];
+        private readonly (Button Button, Text Label)[] destinations = new (Button, Text)[FizzNurseryState.CageCount];
+        private readonly RawImage[] cagePreviews = new RawImage[HoldingCapacity];
+        private readonly Dictionary<CreatureArchiveEntry, Texture2D> heldPortraits = new();
+
+        private FizzNurseryState state;
+        private StarterSpriteTemplate template;
+        private NurseryUI ui;
+        private RectTransform view, main, holding;
+        private Text geneCode, holdingCount, holdingTitle, heldName, heldStatus;
+        private RawImage heldPortrait;
+        private Button copyCode, returnEgg, previousHeld, nextHeld;
+        private int selectedSlot = -1;
+        private int heldIndex;
+        private float nextRefresh;
+        private string HoldingOccupancy => $"Верхняя клетка · {state.HeldFizz.Count} / {HoldingCapacity}";
+
+        private void Awake()
+        {
+            state = FizzNurseryState.Session;
+            template = new StarterSpriteTemplate();
+            ui = new NurseryUI();
+            view = CanvasView(topCage.GetComponentInParent<Canvas>(), "Инкубатор", 20);
+            BuildIncubator();
+            BuildHolding();
+            for (int i = 0; i < cagePreviews.Length; i++)
+                cagePreviews[i] = Portrait(ui, topCage, new Rect(5 + i * 24, 5, 28, 30));
+            view.gameObject.SetActive(false);
+            RefreshTopCage();
+        }
+
+        private void Update()
+        {
+            if (Time.unscaledTime >= nextRefresh)
+                Refresh();
+            if (!view.gameObject.activeSelf || inventory.BlocksEscapeThisFrame ||
+                Keyboard.current?.escapeKey.wasPressedThisFrame != true)
+                return;
+
+            if (holding.gameObject.activeSelf)
+                Open();
+            else
+                Close();
+        }
+
+        private void BuildIncubator()
+        {
+            main = Place(view, "Инкубация", ViewBounds);
+            var panel = Panel(ui, main, "Инкубатор", new Rect(249, 197, 1038, 630));
+            ui.Label(panel, "Инкубатор", new Rect(30, 19, 530, 56), 36, Wood, bold: true);
+            Action(ui, panel, "incubator.close", new Rect(852, 23, 148, 48), "Готово", Close);
+            ui.Label(panel, "Скорость инкубации ×2", new Rect(32, 82, 660, 32), 21, Sage);
+
+            for (int i = 0; i < SlotCount; i++)
+            {
+                int index = i;
+                var button = ui.Button(panel, $"incubator.slot.{i + 1}", new Rect(31 + i * 246, 131, 227, 235),
+                    Linen, () => SelectSlot(index));
+                ui.Label(button.transform, $"Ячейка {i + 1}", new Rect(0, 8, 227, 37), 22, Wood,
+                    TextAnchor.MiddleCenter, true);
+                var picture = Portrait(ui, button.transform, new Rect(57, 57, 113, 113));
+                var timer = ui.Label(button.transform, "", new Rect(8, 175, 211, 46), 20, Sage,
+                    TextAnchor.MiddleCenter, true);
+                slots[i] = new IncubatorSlot { Button = button, Preview = picture, State = timer };
+            }
+
+            ui.Label(panel, "Генокод детёныша", new Rect(32, 384, 721, 40), 22, Wood, bold: true);
+            var codeField = ui.Block(panel, "Генокод", new Rect(31, 427, 662, 51), Linen).rectTransform;
+            geneCode = ui.Label(codeField, "", new Rect(13, 0, 637, 51), 21, Wood);
+            copyCode = Action(ui, panel, "incubator.code.copy", new Rect(713, 427, 287, 51), "Скопировать генокод",
+                CopyGeneCode);
+            returnEgg = Action(ui, panel, "incubator.egg.return", new Rect(713, 375, 287, 44), "Вернуть в инвентарь",
+                ReturnEgg);
+
+            ui.Block(panel, "Разделитель", new Rect(31, 506, 969, 2), Linen, false);
+            holdingCount = ui.Label(panel, "", new Rect(32, 527, 625, 59), 24, Wood, bold: true);
+            Action(ui, panel, "incubator.holding", new Rect(706, 534, 294, 51), "Управление клеткой", OpenHolding);
+        }
+
+        private void BuildHolding()
+        {
+            holding = Place(view, "Верхняя клетка", ViewBounds);
+            var panel = Panel(ui, holding, "Управление верхней клеткой", new Rect(249, 208, 1038, 609));
+            holdingTitle = ui.Label(panel, "", new Rect(30, 20, 630, 54), 34, Wood, bold: true);
+            Action(ui, panel, "incubator.holding.back", new Rect(747, 23, 252, 48), "К инкубатору", Open);
+            var portraitFrame = ui.Block(panel, "Физз", new Rect(33, 107, 219, 221), Linen).rectTransform;
+            heldPortrait = Portrait(ui, portraitFrame, new Rect(21, 20, 177, 177));
+            heldName = ui.Label(panel, "", new Rect(284, 107, 684, 54), 28, Wood, bold: true);
+            heldStatus = ui.Label(panel, "", new Rect(285, 171, 676, 52), 22, Sage);
+            previousHeld = Action(ui, panel, "incubator.holding.prev", new Rect(284, 268, 180, 48), "Предыдущий",
+                () => ChangeHeld(-1));
+            nextHeld = Action(ui, panel, "incubator.holding.next", new Rect(478, 268, 180, 48), "Следующий",
+                () => ChangeHeld(1));
+
+            ui.Block(panel, "Разделитель", new Rect(33, 358, 964, 2), Linen, false);
+            ui.Label(panel, "Переселить в питомник", new Rect(33, 377, 956, 48), 24, Wood, bold: true);
+            for (int i = 0; i < destinations.Length; i++)
+            {
+                int cage = i;
+                Button button = Action(ui, panel, $"incubator.move.{i + 1}", new Rect(33 + i * 245, 444, 226, 98),
+                    "", () => MoveHeld(cage));
+                destinations[i] = (button, button.GetComponentInChildren<Text>());
+            }
+        }
+
+        public void Open() => OpenView(false);
+
+        public void OpenHolding() => OpenView(true);
+
+        private void OpenView(bool showHolding)
+        {
+            EventSystem.current?.SetSelectedGameObject(null);
+            main.gameObject.SetActive(!showHolding);
+            holding.gameObject.SetActive(showHolding);
+            inventory.SetAvailable(false);
+            view.gameObject.SetActive(true);
+            Refresh();
+        }
+
+        private void Close()
+        {
+            EventSystem.current?.SetSelectedGameObject(null);
+            view.gameObject.SetActive(false);
+            inventory.SetAvailable(true);
+        }
+
+        private void SelectSlot(int index)
+        {
+            state.Synchronize();
+            if (state.IncubatorEgg(index) != null)
+            {
+                selectedSlot = index;
+                Refresh();
+                return;
+            }
+
+            inventory.Open("Выбрать яйцо для инкубатора", egg =>
+            {
+                if (!state.TryInstallEgg(index, egg))
+                    return false;
+
+                selectedSlot = index;
+                Refresh();
+                return true;
+            });
+        }
+
+        private void CopyGeneCode()
+        {
+            if (selectedSlot >= 0 && state.IncubatorEgg(selectedSlot) is FizzEgg egg)
+                GUIUtility.systemCopyBuffer = egg.GeneCode;
+        }
+
+        private void ReturnEgg()
+        {
+            state.TryReturnEgg(selectedSlot);
+            Refresh();
+        }
+
+        private void Refresh()
+        {
+            nextRefresh = Time.unscaledTime + .2f;
+            state.Synchronize();
+            RefreshTopCage();
+            if (!view.gameObject.activeSelf)
+                return;
+
+            if (holding.gameObject.activeSelf)
+                RefreshHolding();
+            else
+                RefreshIncubator();
+        }
+
+        private void RefreshIncubator()
+        {
+            if (selectedSlot < 0 || state.IncubatorEgg(selectedSlot) == null)
+            {
+                selectedSlot = -1;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    if (state.IncubatorEgg(i) == null)
+                        continue;
+                    selectedSlot = i;
+                    break;
+                }
+            }
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var slot = slots[i];
+                FizzEgg egg = state.IncubatorEgg(i);
+                if (slot.Egg != egg)
+                {
+                    Destroy(slot.Texture);
+                    slot.Egg = egg;
+                    slot.Texture = egg == null ? null : template.CreateTexture(egg.Offspring.Genes.Palette,
+                        egg.Offspring.Eye, egg.Offspring.Mouth);
+                    SetPicture(slot.Preview, slot.Texture);
+                }
+                slot.Button.image.color = i == selectedSlot ? Hex(0xc4d7ad) : Linen;
+                slot.State.text = IncubatorEggStatus(egg);
+            }
+
+            geneCode.text = selectedSlot < 0 ? "Поместите яйцо в ячейку" : state.IncubatorEgg(selectedSlot).GeneCode;
+            copyCode.interactable = selectedSlot >= 0;
+            returnEgg.interactable = selectedSlot >= 0;
+            holdingCount.text = HoldingOccupancy;
+        }
+
+        private string IncubatorEggStatus(FizzEgg egg)
+        {
+            if (egg == null)
+                return "Поместить яйцо";
+
+            double remaining = state.SecondsUntil(egg.HatchesAt);
+            return remaining <= 0 ? "Готово · ждёт места" : $"До вылупления · {Timer(remaining)}";
+        }
+
+        private void RefreshTopCage()
+        {
+            for (int i = 0; i < cagePreviews.Length; i++)
+                SetPicture(cagePreviews[i], i < state.HeldFizz.Count ? GetHeldPortrait(state.HeldFizz[i]) : null);
+        }
+
+        private void RefreshHolding()
+        {
+            int count = state.HeldFizz.Count;
+            holdingTitle.text = HoldingOccupancy;
+            heldIndex = Mathf.Clamp(heldIndex, 0, Mathf.Max(0, count - 1));
+            CreatureArchiveEntry pet = count == 0 ? null : state.HeldFizz[heldIndex];
+            SetPicture(heldPortrait, pet == null ? null : GetHeldPortrait(pet));
+            heldName.text = pet == null ? "Верхняя клетка пока пуста" : $"{pet.Name} · {heldIndex + 1} из {count}";
+            heldStatus.text = pet == null ? "" : "В спячке до переселения";
+            previousHeld.interactable = heldIndex > 0;
+            nextHeld.interactable = heldIndex < count - 1;
+            for (int i = 0; i < destinations.Length; i++)
+            {
+                int occupied = state.Count(i);
+                destinations[i].Label.text = $"Клетка {i + 1}\n{occupied} / {FizzNurseryState.Capacity}";
+                destinations[i].Button.interactable = pet != null && occupied < FizzNurseryState.Capacity;
+            }
+        }
+
+        private void ChangeHeld(int delta)
+        {
+            heldIndex += delta;
+            RefreshHolding();
+        }
+
+        private void MoveHeld(int destination)
+        {
+            if (heldIndex < state.HeldFizz.Count && state.TryMoveHeldFizz(state.HeldFizz[heldIndex], destination))
+                Refresh();
+        }
+
+        private Texture2D GetHeldPortrait(CreatureArchiveEntry pet)
+        {
+            if (!heldPortraits.TryGetValue(pet, out Texture2D portrait))
+            {
+                portrait = template.CreateTexture(pet.PortraitPalette, pet.Eye, pet.Mouth);
+                heldPortraits.Add(pet, portrait);
+            }
+            return portrait;
+        }
+
+        private void OnDestroy()
+        {
+            if (view != null)
+                Destroy(view.parent.gameObject);
+            foreach (var slot in slots)
+                Destroy(slot?.Texture);
+            foreach (var portrait in heldPortraits.Values)
+                Destroy(portrait);
+            ui?.Release();
+        }
+    }
+}
