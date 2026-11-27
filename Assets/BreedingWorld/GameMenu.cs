@@ -27,6 +27,7 @@ namespace BreedingWorld
         private int selectedSlot;
         private GameSaveStore.SlotStatus selectedSlotStatus;
         private double nextAutosave;
+        private double nextRobotUpdate;
         private bool switchingScene;
         private bool paused;
         private float previousTimeScale;
@@ -111,6 +112,12 @@ namespace BreedingWorld
                     OpenPause();
                 else
                     Back();
+            }
+
+            if (page == Page.Gameplay && state != null && state.RobotCount > 0 && Time.timeAsDouble >= nextRobotUpdate)
+            {
+                nextRobotUpdate = Time.timeAsDouble + .25;
+                state.Synchronize();
             }
 
             if (page == Page.Gameplay && state != null && Time.timeAsDouble >= nextAutosave)

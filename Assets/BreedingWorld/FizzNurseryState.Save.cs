@@ -15,12 +15,15 @@ namespace BreedingWorld
             public double nextBreedingCheck;
             public int coins, foodPacks, newbornNumber, fizzCageLevel;
             public int lastAnalysisNumber;
+            public int incubatorLevel;
+            public bool hasGenoscope;
             public CreatureSave[] creatures;
             public ResidentSave[] residents;
             public string[] heldFizz;
             public CageSave[] cages;
             public EggSave[] storedEggs;
             public IncubatorSave[] incubator;
+            public RobotSave[] robots;
         }
 
         [Serializable]
@@ -53,6 +56,14 @@ namespace BreedingWorld
         {
             public int slot;
             public EggSave egg;
+        }
+
+        [Serializable]
+        internal sealed class RobotSave
+        {
+            public int slot, level, tasks;
+            public bool rented;
+            public double nextRentAt, nextPetAt;
         }
 
         [Serializable]
@@ -141,6 +152,8 @@ namespace BreedingWorld
                 foodPacks = FoodPacks,
                 newbornNumber = newbornNumber,
                 lastAnalysisNumber = lastDnaAnalysisNumber,
+                incubatorLevel = (int)CurrentIncubatorLevel,
+                hasGenoscope = HasGenoscope,
                 fizzCageLevel = (int)CageLevel,
                 creatures = creatures.Select(entry => new CreatureSave
                 {
@@ -175,6 +188,15 @@ namespace BreedingWorld
                     eggs = nest.Select(egg => new EggSave(egg, egg.HatchesAt)).ToArray()
                 }).ToArray(),
                 storedEggs = storedEggs.Select(egg => new EggSave(egg, egg.StoredRemaining)).ToArray(),
+                robots = robots.Where(robot => robot != null).Select(robot => new RobotSave
+                {
+                    slot = robot.Slot,
+                    level = robot.Level,
+                    tasks = (int)robot.Tasks,
+                    rented = robot.Rented,
+                    nextRentAt = robot.NextRentAt,
+                    nextPetAt = robot.NextPetAt
+                }).ToArray(),
                 incubator = incubatorSlots.Select((egg, slot) => egg == null ? null : new IncubatorSave
                 {
                     slot = slot,
@@ -189,6 +211,7 @@ namespace BreedingWorld
                 InRange(saved.nextBreedingCheck - saved.elapsed, 0, BreedingCheckInterval + .001) &&
                 saved.nextBreedingCheck > saved.elapsed && saved.coins >= 0 && saved.foodPacks >= 0 &&
                 saved.newbornNumber >= 0 && saved.lastAnalysisNumber >= 0 &&
+                (uint)saved.incubatorLevel <= (uint)IncubatorLevel.Preview &&
                 (uint)saved.fizzCageLevel <= (uint)FizzCageLevel.Hammock &&
                 saved.creatures != null && saved.residents != null &&
                 saved.heldFizz?.Length <= IncubatorHoldingCapacity &&
@@ -203,9 +226,13 @@ namespace BreedingWorld
                 FoodPacks = saved.foodPacks,
                 newbornNumber = saved.newbornNumber,
                 CageCount = saved.cages.Length,
+                // Old saves already had both instruments and the full incubator.
+                CurrentIncubatorLevel = saved.incubatorLevel == 0 ? IncubatorLevel.Preview : (IncubatorLevel)saved.incubatorLevel,
+                HasGenoscope = saved.incubatorLevel == 0 || saved.hasGenoscope,
                 // Saves made before upgrades already used the large bed.
                 CageLevel = saved.fizzCageLevel == 0 ? FizzCageLevel.LargeBed : (FizzCageLevel)saved.fizzCageLevel
             };
+            Require(restored.HasIncubator || !restored.HasGenoscope && saved.heldFizz.Length == 0);
             var starters = restored.StartingFizz.ToDictionary(entry => entry.Id);
             var creatures = new Dictionary<string, CreatureArchiveEntry>(StringComparer.Ordinal);
             // Build older creatures first, so parent references always point to existing entries.
@@ -305,8 +332,25 @@ namespace BreedingWorld
             restored.storedEggs.AddRange(saved.storedEggs.Select(egg => RestoreEgg(egg, 0)));
             foreach (IncubatorSave record in saved.incubator)
             {
-                Require(record != null && (uint)record.slot < restored.incubatorSlots.Length && restored.incubatorSlots[record.slot] == null);
+                Require(record != null && (uint)record.slot < (uint)restored.AvailableIncubatorSlots &&
+                    restored.incubatorSlots[record.slot] == null);
                 restored.incubatorSlots[record.slot] = RestoreEgg(record.egg, 2);
+            }
+
+            foreach (RobotSave record in saved.robots ?? Array.Empty<RobotSave>())
+            {
+                Require(record != null && (uint)record.slot < MaxRobotCount && restored.robots[record.slot] == null &&
+                    record.level is 1 or 2 && (uint)record.tasks <= (uint)RobotTask.All);
+                var tasks = (RobotTask)record.tasks;
+                Require(RobotTaskCount(tasks) <= record.level &&
+                    (record.rented ? InRange(record.nextRentAt - saved.elapsed, 0, RobotRentInterval + .001) : record.nextRentAt == 0) &&
+                    ((tasks & RobotTask.Pet) != 0 ? InRange(record.nextPetAt - saved.elapsed, 0, RobotPetInterval + .001) : record.nextPetAt == 0));
+                restored.robots[record.slot] = new HelperRobot(record.slot, record.level, record.rented)
+                {
+                    Tasks = tasks,
+                    NextRentAt = record.nextRentAt,
+                    NextPetAt = record.nextPetAt
+                };
             }
             return restored;
         }

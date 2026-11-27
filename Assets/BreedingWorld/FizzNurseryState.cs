@@ -132,6 +132,7 @@ namespace BreedingWorld
                 AdvanceConditions(nextEvent);
                 HatchReadyEggs();
                 HatchIncubatorEggs();
+                ProcessRobotEvents();
                 if (nextBreedingCheck <= nextEvent)
                 {
                     nextBreedingCheck += BreedingCheckInterval;
@@ -142,7 +143,8 @@ namespace BreedingWorld
             AdvanceConditions(gameTime);
         }
 
-        private double NextEventTime() => Math.Min(nextBreedingCheck, Math.Min(NextNaturalHatch(), NextIncubatorHatch()));
+        private double NextEventTime() => Math.Min(Math.Min(nextBreedingCheck, NextRobotEvent()),
+            Math.Min(NextNaturalHatch(), NextIncubatorHatch()));
 
         private void AdvanceConditions(double gameTime)
         {

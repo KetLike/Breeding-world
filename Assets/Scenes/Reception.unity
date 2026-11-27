@@ -3532,6 +3532,9 @@ MonoBehaviour:
   shopCardArt: {fileID: 2800000, guid: 461ce4a680034d9486577861fab28d2b, type: 3}
   vetCardArt: {fileID: 2800000, guid: b4c5203266c743248fde4469879c7c47, type: 3}
   listingsCardArt: {fileID: 2800000, guid: 4b1235880c6748bf8298dc5eaeefb39f, type: 3}
+  technicalShopCardArt: {fileID: 2800000, guid: 19ba70088a774cbe98f309ab1e0a4d37, type: 3}
+  techAdvancedRobotArt: {fileID: 3695922828149555121, guid: 37ed450e6b4142b69f4e871c00ac35f5, type: 3}
+  techBasicRobotArt: {fileID: 2819174282326937112, guid: 6e403baecf354074959bf6bad6ebb3ea, type: 3}
 --- !u!1 &1944415446
 GameObject:
   m_ObjectHideFlags: 0

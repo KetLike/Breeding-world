@@ -2509,6 +2509,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BreedingWorld.GreenhousePrototype
   laboratory: {fileID: 665851426}
+  workstation: {fileID: 699714948}
 --- !u!4 &1842777487
 Transform:
   m_ObjectHideFlags: 0
@@ -2636,6 +2637,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BreedingWorld.EggIncubatorView
   inventory: {fileID: 1932284080}
   topCage: {fileID: 57673988}
+  workstation: {fileID: 928240073}
 --- !u!114 &1932284080
 MonoBehaviour:
   m_ObjectHideFlags: 0

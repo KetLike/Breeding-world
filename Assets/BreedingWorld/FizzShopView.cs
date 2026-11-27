@@ -53,6 +53,7 @@ namespace BreedingWorld
         private Text purchaseFeedback, cageCapacity, rackOccupancy, upgradeTooltipLabel;
         private System.Action<FizzEgg> showEggParents;
         private int observedRevision, observedHeldCount, observedEggCount;
+        private int observedCoins, observedFoodPacks;
         private bool showEggs, bulk;
         private float nextRefresh;
 
@@ -82,6 +83,7 @@ namespace BreedingWorld
             BuildConfirmation();
             BuildComputer();
             BuildVet();
+            BuildTechnicalShop();
             ShowComputerPage(ComputerPage.Hub);
             view.gameObject.SetActive(false);
             view.gameObject.AddComponent<RoomOverlay>();
@@ -211,6 +213,11 @@ namespace BreedingWorld
                 else if (computerPage == ComputerPage.Vet &&
                     (observedRevision != state.HabitatRevision || observedHeldCount != state.HeldFizz.Count))
                     RefreshVetList();
+
+                if (computerPage == ComputerPage.Shop && (observedCoins != state.Coins || observedFoodPacks != state.FoodPacks))
+                    RefreshBalance();
+                else if (computerPage == ComputerPage.Technical)
+                    RefreshTechnicalShop();
             }
 
             if (!GameMenu.UseGameplayEscape())
@@ -287,6 +294,8 @@ namespace BreedingWorld
 
         private void RefreshBalance()
         {
+            observedCoins = state.Coins;
+            observedFoodPacks = state.FoodPacks;
             balance.text = $"Баланс · {CoinAmount(state.Coins)}";
             packs.text = $"Пачек в запасе · {state.FoodPacks}";
             buy.interactable = state.Coins >= FizzNurseryState.FoodPrice;

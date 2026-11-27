@@ -3,10 +3,13 @@ using System.Collections.Generic;
 
 namespace BreedingWorld
 {
+    internal enum IncubatorLevel { None = 1, Basic, Expanded, Preview }
+
     internal sealed partial class FizzNurseryState
     {
         internal const int IncubatorHoldingCapacity = 6;
         internal const int IncubatorSlotCount = 4;
+        internal const int GenoscopePrice = 75;
 
         private readonly List<FizzEgg> storedEggs = new();
         private readonly FizzEgg[] incubatorSlots = new FizzEgg[IncubatorSlotCount];
@@ -14,7 +17,51 @@ namespace BreedingWorld
 
         internal IReadOnlyList<FizzEgg> StoredEggs => storedEggs;
         internal IReadOnlyList<CreatureArchiveEntry> HeldFizz => heldFizz;
-        internal FizzEgg IncubatorEgg(int slot) => incubatorSlots[slot];
+        internal IncubatorLevel CurrentIncubatorLevel { get; private set; } = IncubatorLevel.None;
+        internal bool HasGenoscope { get; private set; }
+        internal bool HasIncubator => CurrentIncubatorLevel != IncubatorLevel.None;
+        internal bool HasIncubatorPreview => CurrentIncubatorLevel == IncubatorLevel.Preview;
+        internal int AvailableIncubatorSlots => CurrentIncubatorLevel switch
+        {
+            IncubatorLevel.None => 0,
+            IncubatorLevel.Basic => 2,
+            _ => IncubatorSlotCount
+        };
+
+        internal FizzEgg IncubatorEgg(int slot) => (uint)slot < (uint)AvailableIncubatorSlots ? incubatorSlots[slot] : null;
+
+        internal static int IncubatorPrice(IncubatorLevel level) => level switch
+        {
+            IncubatorLevel.Basic => 10,
+            IncubatorLevel.Expanded => 25,
+            IncubatorLevel.Preview => 50,
+            _ => 0
+        };
+
+        internal bool CanBuyIncubatorLevel(IncubatorLevel level) => IncubatorPrice(level) > 0 &&
+            (int)level == (int)CurrentIncubatorLevel + 1 && Coins >= IncubatorPrice(level);
+
+        internal bool TryBuyIncubatorLevel(IncubatorLevel level)
+        {
+            if (!CanBuyIncubatorLevel(level))
+                return false;
+
+            Coins -= IncubatorPrice(level);
+            CurrentIncubatorLevel = level;
+            return true;
+        }
+
+        internal bool CanBuyGenoscope => HasIncubator && !HasGenoscope && Coins >= GenoscopePrice;
+
+        internal bool TryBuyGenoscope()
+        {
+            if (!CanBuyGenoscope)
+                return false;
+
+            Coins -= GenoscopePrice;
+            HasGenoscope = true;
+            return true;
+        }
 
         internal bool TryStoreEgg(int cage, FizzEgg egg)
         {
@@ -63,7 +110,7 @@ namespace BreedingWorld
         internal bool TryInstallEgg(int slot, FizzEgg egg)
         {
             Synchronize();
-            if (egg == null || (uint)slot >= incubatorSlots.Length || incubatorSlots[slot] != null || !storedEggs.Remove(egg))
+            if (egg == null || (uint)slot >= (uint)AvailableIncubatorSlots || incubatorSlots[slot] != null || !storedEggs.Remove(egg))
                 return false;
 
             egg.Resume(simulatedUntil, 2);
@@ -75,7 +122,7 @@ namespace BreedingWorld
         internal bool TryReturnEgg(int slot)
         {
             Synchronize();
-            if ((uint)slot >= incubatorSlots.Length || incubatorSlots[slot] is not FizzEgg egg)
+            if ((uint)slot >= (uint)AvailableIncubatorSlots || incubatorSlots[slot] is not FizzEgg egg)
                 return false;
 
             incubatorSlots[slot] = null;
@@ -86,7 +133,7 @@ namespace BreedingWorld
         internal bool TryMoveHeldFizz(CreatureArchiveEntry pet, int cage)
         {
             Synchronize();
-            if (!OwnsCage(cage) || Count(cage) >= Capacity || !heldFizz.Remove(pet))
+            if (!HasIncubator || !OwnsCage(cage) || Count(cage) >= Capacity || !heldFizz.Remove(pet))
                 return false;
 
             AddResident(pet, cage);
@@ -108,7 +155,7 @@ namespace BreedingWorld
         private int NextIncubatorSlot()
         {
             int next = -1;
-            for (int slot = 0; slot < incubatorSlots.Length; slot++)
+            for (int slot = 0; slot < AvailableIncubatorSlots; slot++)
             {
                 FizzEgg egg = incubatorSlots[slot];
                 if (egg != null && (next < 0 || egg.HatchesAt < incubatorSlots[next].HatchesAt))

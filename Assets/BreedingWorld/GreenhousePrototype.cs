@@ -56,6 +56,7 @@ namespace BreedingWorld
         private StarterSpriteTemplate starterTemplate;
 
         [SerializeField] private GameObject laboratory;
+        [SerializeField] private GameObject workstation;
 
         private NurseryUI ui;
         private Canvas interfaceCanvas;
@@ -78,6 +79,9 @@ namespace BreedingWorld
 
         private void Awake()
         {
+            if (workstation != null)
+                workstation.SetActive(FizzNurseryState.Session.HasGenoscope);
+
             ui = new NurseryUI();
             starterTemplate = new StarterSpriteTemplate();
             deviceArt = BuildDeviceIcon();
@@ -154,6 +158,9 @@ namespace BreedingWorld
 
         public void OpenInterface()
         {
+            if (laboratory != null && !FizzNurseryState.Session.HasGenoscope)
+                return;
+
             if (laboratory != null)
                 laboratory.SetActive(false);
 

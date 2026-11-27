@@ -67,6 +67,7 @@ namespace BreedingWorld
             BuildManagement();
             BuildCareDetails();
             BuildEggDetails();
+            BuildRobotMenu();
             inventory = canvas.gameObject.AddComponent<EggInventoryView>();
             habitat.gameObject.SetActive(false);
             habitat.gameObject.AddComponent<RoomOverlay>();
@@ -76,9 +77,16 @@ namespace BreedingWorld
         private void Update()
         {
             if (Time.unscaledTime >= nextCareRefresh)
+            {
                 RefreshCare();
+                RefreshRobotMenu();
+            }
             if (activeCage < 0)
+            {
+                if (selectedRobot != null && !inventory.BlocksEscapeThisFrame && GameMenu.UseGameplayEscape())
+                    CloseRobot();
                 return;
+            }
 
             if (feedNotice.gameObject.activeSelf && Time.unscaledTime >= feedNoticeUntil)
                 feedNotice.gameObject.SetActive(false);
@@ -159,6 +167,7 @@ namespace BreedingWorld
                 BindHotspot(cage, tips, CageName(cageIndex), "Заглянуть внутрь.",
                     topCenter - new Vector2(0, 110), () => OpenHabitat(cageIndex));
             }
+            BuildRobotHotspots(tips);
             tips.SetAsLastSibling();
         }
 
@@ -244,6 +253,7 @@ namespace BreedingWorld
 
         private void RefreshRoom()
         {
+            RefreshRobotHotspots();
             for (int i = 0; i < RackCapacity; i++)
             {
                 bool owned = state.OwnsCage(i);

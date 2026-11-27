@@ -114,9 +114,14 @@ namespace BreedingWorld
             if (FoodPacks == 0)
                 return FeedResult.EmptyInventory;
 
+            RefillFeeder(cage);
+            return FeedResult.Filled;
+        }
+
+        private void RefillFeeder(int cage)
+        {
             FoodPacks--;
             food[cage] = SupplyCapacity;
-            return FeedResult.Filled;
         }
 
         internal int SaleLocation(CreatureArchiveEntry entry) => locations.TryGetValue(entry, out int cage) ? cage : MaxCageCount;

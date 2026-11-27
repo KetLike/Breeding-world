@@ -275,8 +275,10 @@ namespace BreedingWorld
         {
             foreach (Texture2D portrait in pedigreeThumbnails.Values)
                 UnityEngine.Object.Destroy(portrait);
-            UnityEngine.Object.Destroy(pedigreeDetails.gameObject);
-            UnityEngine.Object.Destroy(tooltipLayer.gameObject);
+            if (pedigreeDetails != null)
+                UnityEngine.Object.Destroy(pedigreeDetails.gameObject);
+            if (tooltipLayer != null)
+                UnityEngine.Object.Destroy(tooltipLayer.gameObject);
         }
 
         private void RebuildPreview()

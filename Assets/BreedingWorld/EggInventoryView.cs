@@ -33,6 +33,7 @@ namespace BreedingWorld
         private bool available = true;
         private bool IsOpen => modal != null && modal.gameObject.activeSelf;
         private int closedOnFrame = -1;
+        private int shownCoins = -1, shownFoodPacks = -1;
 
         internal bool BlocksEscapeThisFrame => IsOpen || closedOnFrame == Time.frameCount;
 
@@ -93,7 +94,6 @@ namespace BreedingWorld
             foodTab.image.color = showFood ? Sage : Wood;
             if (showFood)
             {
-                foodCount.text = $"Пачек в запасе · {state.FoodPacks}";
                 hint.text = "";
                 return;
             }
@@ -106,8 +106,26 @@ namespace BreedingWorld
         private void Update()
         {
             RefreshLauncher();
-            if (IsOpen && GameMenu.UseGameplayEscape())
+            if (!IsOpen)
+                return;
+
+            RefreshTotals();
+            if (GameMenu.UseGameplayEscape())
                 Close();
+        }
+
+        private void RefreshTotals()
+        {
+            if (shownCoins != state.Coins)
+            {
+                shownCoins = state.Coins;
+                balance.text = $"Баланс · {CoinAmount(shownCoins)}";
+            }
+            if (shownFoodPacks != state.FoodPacks)
+            {
+                shownFoodPacks = state.FoodPacks;
+                foodCount.text = $"Пачек в запасе · {shownFoodPacks}";
+            }
         }
 
         internal void SetAvailable(bool value)
@@ -124,7 +142,7 @@ namespace BreedingWorld
             state.Synchronize();
             placeEgg = selection;
             heading.text = title;
-            balance.text = $"Баланс · {CoinAmount(state.Coins)}";
+            RefreshTotals();
             foodTab.interactable = selection == null;
             EventSystem.current?.SetSelectedGameObject(null);
             modal.gameObject.SetActive(true);

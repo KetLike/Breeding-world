@@ -16,12 +16,14 @@ namespace BreedingWorld
 
         [SerializeField] private EggInventoryView inventory;
         [SerializeField] private RectTransform topCage;
+        [SerializeField] private GameObject workstation;
 
         private sealed class IncubatorSlot
         {
             internal Button Button;
             internal RawImage Preview;
             internal Text State;
+            internal Text Unknown;
             internal FizzEgg Egg;
             internal Texture2D Texture;
         }
@@ -34,11 +36,12 @@ namespace BreedingWorld
         private FizzNurseryState state;
         private StarterSpriteTemplate template;
         private NurseryUI ui;
-        private RectTransform view, main, holding;
+        private RectTransform view, main, holding, geneCodeSection;
         private Text geneCode, holdingCount, holdingTitle, heldName, heldStatus;
         private RawImage heldPortrait;
         private TraitGrid heldGrades;
         private CreatureDetailsView creatureDetails;
+        private Texture2D unknownPreview;
         private Button copyCode, returnEgg, previousHeld, nextHeld, heldInfo;
         private int selectedSlot = -1;
         private int heldIndex;
@@ -59,7 +62,37 @@ namespace BreedingWorld
                 cagePreviews[i] = Portrait(ui, topCage, new Rect(5 + i * 24, 5, 28, 30));
             view.gameObject.SetActive(false);
             view.gameObject.AddComponent<RoomOverlay>();
+            if (workstation != null)
+                workstation.SetActive(state.HasIncubator);
             RefreshTopCage();
+        }
+
+        private Texture2D BuildUnknownPreview()
+        {
+            Color32[] pixels = template.Compose(CreatureGenotype.Sun.Palette, StarterEye.Relaxed, StarterMouth.Smile);
+            int size = StarterSpriteTemplate.CanvasSize;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int i = y * size + x;
+                if (pixels[i].a == 0)
+                    continue;
+
+                bool edge = x == 0 || x == size - 1 || y == 0 || y == size - 1 || pixels[i - 1].a == 0 ||
+                    pixels[i + 1].a == 0 || pixels[i - size].a == 0 || pixels[i + size].a == 0;
+                byte shade = edge ? (byte)100 : (byte)154;
+                pixels[i] = new Color32(shade, shade, shade, pixels[i].a);
+            }
+
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Неизвестный детёныш",
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            return texture;
         }
 
         private void Update()
@@ -103,15 +136,19 @@ namespace BreedingWorld
                 ui.Label(button.transform, $"Ячейка {i + 1}", new Rect(0, 8, 227, 37), 22, Wood,
                     TextAnchor.MiddleCenter, true);
                 var picture = Portrait(ui, button.transform, new Rect(57, 57, 113, 113));
+                var question = ui.Label(button.transform, "?", new Rect(57, 57, 113, 113), 53, Paper,
+                    TextAnchor.MiddleCenter, true);
+                question.enabled = false;
                 var timer = ui.Label(button.transform, "", new Rect(8, 175, 211, 46), 20, Sage,
                     TextAnchor.MiddleCenter, true);
-                slots[i] = new IncubatorSlot { Button = button, Preview = picture, State = timer };
+                slots[i] = new IncubatorSlot { Button = button, Preview = picture, State = timer, Unknown = question };
             }
 
-            ui.Label(panel, "Генокод детёныша", new Rect(32, 384, 721, 40), 22, Wood, bold: true);
-            var codeField = ui.Block(panel, "Генокод", new Rect(31, 427, 662, 51), Linen).rectTransform;
+            geneCodeSection = Place(panel, "Генокод детёныша", new Rect(0, 0, 1030, 622));
+            ui.Label(geneCodeSection, "Генокод детёныша", new Rect(32, 384, 660, 40), 22, Wood, bold: true);
+            var codeField = ui.Block(geneCodeSection, "Генокод", new Rect(31, 427, 662, 51), Linen).rectTransform;
             geneCode = ui.Label(codeField, "", new Rect(13, 0, 637, 51), 21, Wood);
-            copyCode = Action(ui, panel, "incubator.code.copy", new Rect(713, 427, 287, 51), "Скопировать генокод",
+            copyCode = Action(ui, geneCodeSection, "incubator.code.copy", new Rect(713, 427, 287, 51), "Скопировать генокод",
                 CopyGeneCode);
             returnEgg = Action(ui, panel, "incubator.egg.return", new Rect(713, 375, 287, 44), "Вернуть в инвентарь",
                 ReturnEgg);
@@ -162,6 +199,9 @@ namespace BreedingWorld
 
         private void OpenView(bool showHolding)
         {
+            if (!state.HasIncubator)
+                return;
+
             creatureDetails.Close();
             EventSystem.current?.SetSelectedGameObject(null);
             main.gameObject.SetActive(!showHolding);
@@ -181,6 +221,9 @@ namespace BreedingWorld
 
         private void SelectSlot(int index)
         {
+            if ((uint)index >= (uint)state.AvailableIncubatorSlots)
+                return;
+
             state.Synchronize();
             if (state.IncubatorEgg(index) != null)
             {
@@ -202,7 +245,7 @@ namespace BreedingWorld
 
         private void CopyGeneCode()
         {
-            if (selectedSlot >= 0 && state.IncubatorEgg(selectedSlot) is FizzEgg egg)
+            if (state.HasIncubatorPreview && state.IncubatorEgg(selectedSlot) is FizzEgg egg)
                 GUIUtility.systemCopyBuffer = egg.GeneCode;
         }
 
@@ -228,10 +271,12 @@ namespace BreedingWorld
 
         private void RefreshIncubator()
         {
-            if (selectedSlot < 0 || state.IncubatorEgg(selectedSlot) == null)
+            int available = state.AvailableIncubatorSlots;
+            bool hasPreview = state.HasIncubatorPreview;
+            if (state.IncubatorEgg(selectedSlot) == null)
             {
                 selectedSlot = -1;
-                for (int i = 0; i < slots.Length; i++)
+                for (int i = 0; i < available; i++)
                 {
                     if (state.IncubatorEgg(i) == null)
                         continue;
@@ -243,21 +288,29 @@ namespace BreedingWorld
             for (int i = 0; i < slots.Length; i++)
             {
                 var slot = slots[i];
+                slot.Button.gameObject.SetActive(i < available);
+                if (i >= available)
+                    continue;
+
+                slot.Button.image.rectTransform.anchoredPosition = new Vector2(31 + (SlotCount - available) * 123 + i * 246, -131);
                 FizzEgg egg = state.IncubatorEgg(i);
-                if (slot.Egg != egg)
+                bool showPortrait = egg != null && hasPreview;
+                if (slot.Egg != egg || (slot.Texture != null) != showPortrait)
                 {
                     Destroy(slot.Texture);
                     slot.Egg = egg;
-                    slot.Texture = egg == null ? null : template.CreateTexture(egg.Offspring.Genes.Palette,
-                        egg.Offspring.Eye, egg.Offspring.Mouth);
-                    SetPicture(slot.Preview, slot.Texture);
+                    slot.Texture = showPortrait ? template.CreateTexture(egg.Offspring.Genes.Palette,
+                        egg.Offspring.Eye, egg.Offspring.Mouth) : null;
+                    SetPicture(slot.Preview, egg == null ? null : slot.Texture ?? (unknownPreview ??= BuildUnknownPreview()));
                 }
+                slot.Unknown.enabled = egg != null && !hasPreview;
                 slot.Button.image.color = i == selectedSlot ? Hex(0xc4d7ad) : Linen;
                 slot.State.text = IncubatorEggStatus(egg);
             }
 
-            geneCode.text = selectedSlot < 0 ? "Поместите яйцо в ячейку" : state.IncubatorEgg(selectedSlot).GeneCode;
-            copyCode.interactable = selectedSlot >= 0;
+            geneCodeSection.gameObject.SetActive(hasPreview);
+            geneCode.text = hasPreview ? state.IncubatorEgg(selectedSlot)?.GeneCode ?? "Поместите яйцо в ячейку" : "";
+            copyCode.interactable = hasPreview && selectedSlot >= 0;
             returnEgg.interactable = selectedSlot >= 0;
             holdingCount.text = HoldingOccupancy;
         }
@@ -333,6 +386,7 @@ namespace BreedingWorld
                 Destroy(view.parent.gameObject);
             foreach (var slot in slots)
                 Destroy(slot?.Texture);
+            Destroy(unknownPreview);
             foreach (var portrait in heldPortraits.Values)
                 Destroy(portrait);
             ui?.Release();
