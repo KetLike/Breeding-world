@@ -87,14 +87,19 @@ namespace BreedingWorld
             if (careDetails.gameObject.activeSelf && GameMenu.AllowsGameplayInput &&
                 Mouse.current?.rightButton.wasPressedThisFrame == true)
             {
-                CloseCareDetails();
+                if (creatureDetails.IsOpen)
+                    creatureDetails.Back();
+                else
+                    CloseCareDetails();
                 return;
             }
 
             if (inventory.BlocksEscapeThisFrame || !GameMenu.UseGameplayEscape())
                 return;
 
-            if (careRename.gameObject.activeInHierarchy)
+            if (creatureDetails.IsOpen)
+                creatureDetails.Back();
+            else if (careRename.gameObject.activeInHierarchy)
                 CloseCareRename();
             else if (careDetails.gameObject.activeSelf)
                 CloseCareDetails();
@@ -108,6 +113,7 @@ namespace BreedingWorld
 
         private void OnDestroy()
         {
+            creatureDetails?.Release();
             foreach (Texture2D portrait in portraits.Values)
                 Destroy(portrait);
             Destroy(eggIcon);

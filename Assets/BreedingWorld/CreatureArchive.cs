@@ -14,10 +14,12 @@ namespace BreedingWorld
         internal DnaAnalysis Analysis { get; private set; }
         internal bool IsSterilized { get; private set; }
         internal readonly CreatureGenotype Genotype;
+        internal readonly CreatureArchiveEntry FirstParent, SecondParent;
         internal StarterPalette PortraitPalette => Genotype.Palette;
 
         internal CreatureArchiveEntry(string id, string name, CreatureSpecies species, StarterEye eye, StarterMouth mouth,
-            DnaAnalysis analysis = null, CreatureGenotype? genotype = null)
+            DnaAnalysis analysis = null, CreatureGenotype? genotype = null,
+            CreatureArchiveEntry firstParent = null, CreatureArchiveEntry secondParent = null)
         {
             Genotype = analysis?.Genotype ?? genotype ?? throw new ArgumentException("A creature needs a genotype.");
             if (Genotype.SpeciesDefinition.Id != species.Id)
@@ -29,6 +31,8 @@ namespace BreedingWorld
             Eye = eye;
             Mouth = mouth;
             Analysis = analysis;
+            FirstParent = firstParent;
+            SecondParent = secondParent;
         }
 
         internal void Rename(string name) => Name = name;

@@ -13,16 +13,17 @@ namespace BreedingWorld
         private RectTransform confirmation;
         private CanvasGroup shopControls;
         private SmoothScrollRect reviewScroll;
-        private Button bulkButton, sell;
+        private Button bulkButton, selectAll, sell;
         private Text bulkLabel, sellLabel, unitPrice, selectedCount, feedback, saleSummary, saleTotal;
 
         private void BuildSaleActions(RectTransform panel)
         {
             feedback = ui.Label(panel, "", new Rect(381, 145, 727, 36), 18, Sage, bold: true);
-            bulkButton = Action(ui, panel, "shop.bulk", new Rect(381, 639, 248, 48), "Массовая продажа", ToggleBulk);
+            bulkButton = Action(ui, panel, "shop.bulk", new Rect(381, 639, 228, 48), "Массовая продажа", ToggleBulk, 19);
             bulkLabel = bulkButton.GetComponentInChildren<Text>();
-            selectedCount = ui.Label(panel, "", new Rect(644, 639, 203, 48), 20, Sage, TextAnchor.MiddleCenter);
-            sell = Action(ui, panel, "shop.sell", new Rect(864, 639, 244, 48), "Продать", BeginSale);
+            selectAll = Action(ui, panel, "shop.select-all", new Rect(620, 639, 145, 48), "Выбрать все", SelectAll, 19);
+            selectedCount = ui.Label(panel, "", new Rect(772, 639, 120, 48), 18, Sage, TextAnchor.MiddleCenter);
+            sell = Action(ui, panel, "shop.sell", new Rect(900, 639, 208, 48), "Продать", BeginSale, 19);
             sellLabel = sell.GetComponentInChildren<Text>();
         }
 
@@ -49,6 +50,16 @@ namespace BreedingWorld
             RefreshSaleActions();
         }
 
+        private void SelectAll()
+        {
+            foreach (SaleItem item in stock)
+                marked.Add(item.Key);
+
+            feedback.text = "";
+            HighlightRows();
+            RefreshSaleActions();
+        }
+
         private SaleItem[] SelectedItems()
         {
             if (!bulk)
@@ -64,6 +75,8 @@ namespace BreedingWorld
             SaleItem[] selection = SelectedItems();
             bulkLabel.text = bulk ? "Массовая · включена" : "Массовая продажа";
             bulkButton.image.color = bulk ? Wood : Sage;
+            selectAll.gameObject.SetActive(bulk);
+            selectAll.interactable = bulk && stock.Any(item => !marked.Contains(item.Key));
             selectedCount.text = bulk ? $"Выбрано · {selection.Length}" : "";
             sell.interactable = selection.Length > 0;
             sellLabel.text = selection.Length == 0 ? "Продать" : $"Продать · {CoinAmount(selection.Sum(item => item.Price))}";
@@ -150,17 +163,6 @@ namespace BreedingWorld
             }
             RefreshRows();
             RefreshBalance();
-        }
-
-        private static string CoinAmount(int amount)
-        {
-            string unit = amount % 100 is >= 11 and <= 14 ? "монет" : (amount % 10) switch
-            {
-                1 => "монета",
-                2 or 3 or 4 => "монеты",
-                _ => "монет"
-            };
-            return $"{amount} {unit}";
         }
     }
 }

@@ -54,6 +54,7 @@ namespace BreedingWorld
         private RawImage carePortrait;
         private Text careName, careState, careBreeding, pettingHeart, pettingFeedback;
         private EggUi.TraitGrid careGrades;
+        private CreatureDetailsView creatureDetails;
         private InputField careNameInput;
         private Button previousCare, nextCare;
         private CreatureArchiveEntry inspectedFizz;
@@ -136,6 +137,8 @@ namespace BreedingWorld
             careBreeding = ui.Label(panel, "", new Rect(395, 425, 447, 96), 20, Sage);
             previousCare = ActionButton(panel, "nursery.care.prev", new Rect(738, 522, 48, 44), "←", () => BrowseCare(-1));
             nextCare = ActionButton(panel, "nursery.care.next", new Rect(794, 522, 48, 44), "→", () => BrowseCare(1));
+            creatureDetails = new CreatureDetailsView(ui, template, careDetails, "nursery", GetPortrait, portraits);
+            creatureDetails.AddInfoButton(portraitArea, "nursery.care.info", () => inspectedFizz, careGrades.HideTooltip);
             careDetails.gameObject.SetActive(false);
         }
 
@@ -237,6 +240,7 @@ namespace BreedingWorld
 
         private void CloseCareDetails()
         {
+            creatureDetails.Close();
             if (careRename.gameObject.activeSelf)
                 CloseCareRename();
 
@@ -318,7 +322,7 @@ namespace BreedingWorld
             careState.text = detail.IsHibernating ? SleepStatus(detail) : "Бодрствует";
             double cooldown = state.SecondsUntil(detail.BreedingAvailableAt);
             string readiness = inspectedFizz.IsSterilized ? "Стерилизован · размножение недоступно"
-                : cooldown > 0 ? $"Повторное размножение через {EggUi.Timer(cooldown)}"
+                : cooldown > 0 ? $"Размножение через {EggUi.Timer(cooldown)}"
                 : detail.Happiness <= 0 ? "Для размножения нужно счастье выше нуля"
                 : detail.IsHibernating ? "Размножение после пробуждения" : "Готов к размножению";
             careBreeding.text = detail.LastClutchSize > 0

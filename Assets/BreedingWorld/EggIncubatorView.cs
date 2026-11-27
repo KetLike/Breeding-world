@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using static BreedingWorld.NurseryUI;
 using static BreedingWorld.EggUi;
@@ -37,11 +38,14 @@ namespace BreedingWorld
         private Text geneCode, holdingCount, holdingTitle, heldName, heldStatus;
         private RawImage heldPortrait;
         private TraitGrid heldGrades;
-        private Button copyCode, returnEgg, previousHeld, nextHeld;
+        private CreatureDetailsView creatureDetails;
+        private Button copyCode, returnEgg, previousHeld, nextHeld, heldInfo;
         private int selectedSlot = -1;
         private int heldIndex;
         private float nextRefresh;
         private string HoldingOccupancy => $"Верхняя клетка · {state.HeldFizz.Count} / {HoldingCapacity}";
+        private CreatureArchiveEntry SelectedHeld => (uint)heldIndex < (uint)state.HeldFizz.Count
+            ? state.HeldFizz[heldIndex] : null;
 
         private void Awake()
         {
@@ -62,11 +66,22 @@ namespace BreedingWorld
         {
             if (Time.unscaledTime >= nextRefresh)
                 Refresh();
-            if (!view.gameObject.activeSelf || inventory.BlocksEscapeThisFrame ||
-                !GameMenu.UseGameplayEscape())
+            if (!view.gameObject.activeSelf)
                 return;
 
-            if (holding.gameObject.activeSelf)
+            if (creatureDetails.IsOpen && GameMenu.AllowsGameplayInput &&
+                Mouse.current?.rightButton.wasPressedThisFrame == true)
+            {
+                creatureDetails.Back();
+                return;
+            }
+
+            if (inventory.BlocksEscapeThisFrame || !GameMenu.UseGameplayEscape())
+                return;
+
+            if (creatureDetails.IsOpen)
+                creatureDetails.Back();
+            else if (holding.gameObject.activeSelf)
                 Open();
             else
                 Close();
@@ -135,6 +150,10 @@ namespace BreedingWorld
                     "", () => MoveHeld(cage));
                 destinations[i] = (button, button.GetComponentInChildren<Text>());
             }
+
+            creatureDetails = new CreatureDetailsView(ui, template, holding, "incubator", GetHeldPortrait, heldPortraits);
+            heldInfo = creatureDetails.AddInfoButton(portraitFrame, "incubator.holding.info", () => SelectedHeld,
+                heldGrades.HideTooltip);
         }
 
         public void Open() => OpenView(false);
@@ -143,6 +162,7 @@ namespace BreedingWorld
 
         private void OpenView(bool showHolding)
         {
+            creatureDetails.Close();
             EventSystem.current?.SetSelectedGameObject(null);
             main.gameObject.SetActive(!showHolding);
             holding.gameObject.SetActive(showHolding);
@@ -153,6 +173,7 @@ namespace BreedingWorld
 
         private void Close()
         {
+            creatureDetails.Close();
             EventSystem.current?.SetSelectedGameObject(null);
             view.gameObject.SetActive(false);
             inventory.SetAvailable(true);
@@ -261,8 +282,9 @@ namespace BreedingWorld
             int count = state.HeldFizz.Count;
             holdingTitle.text = HoldingOccupancy;
             heldIndex = Mathf.Clamp(heldIndex, 0, Mathf.Max(0, count - 1));
-            CreatureArchiveEntry pet = count == 0 ? null : state.HeldFizz[heldIndex];
+            CreatureArchiveEntry pet = SelectedHeld;
             SetPicture(heldPortrait, pet == null ? null : GetHeldPortrait(pet));
+            heldInfo.gameObject.SetActive(pet != null);
             heldName.text = pet == null ? "Верхняя клетка пока пуста" : $"{pet.Name} · {heldIndex + 1} из {count}";
             heldStatus.text = pet == null ? "" : pet.IsSterilized
                 ? "В спячке до переселения\nСтерилизован" : "В спячке до переселения";
@@ -290,7 +312,7 @@ namespace BreedingWorld
 
         private void MoveHeld(int destination)
         {
-            if (heldIndex < state.HeldFizz.Count && state.TryMoveHeldFizz(state.HeldFizz[heldIndex], destination))
+            if (SelectedHeld is CreatureArchiveEntry pet && state.TryMoveHeldFizz(pet, destination))
                 Refresh();
         }
 
@@ -306,6 +328,7 @@ namespace BreedingWorld
 
         private void OnDestroy()
         {
+            creatureDetails?.Release();
             if (view != null)
                 Destroy(view.parent.gameObject);
             foreach (var slot in slots)

@@ -107,7 +107,8 @@ namespace BreedingWorld
             CreatureOffspring child = egg.Offspring;
             int number = ++newbornNumber;
             return new CreatureArchiveEntry($"newborn-{number}", $"Физз {number}",
-                child.Genes.SpeciesDefinition, child.Eye, child.Mouth, genotype: child.Genes);
+                child.Genes.SpeciesDefinition, child.Eye, child.Mouth, genotype: child.Genes,
+                firstParent: egg.FirstParent, secondParent: egg.SecondParent);
         }
 
         private int HatchDestination(int home)

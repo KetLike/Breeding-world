@@ -27,6 +27,7 @@ namespace BreedingWorld
         internal sealed class CreatureSave
         {
             public string id, name;
+            public string firstParent, secondParent;
             public AppearanceSave appearance;
             public int analysisNumber;
             public bool sterilized;
@@ -116,11 +117,21 @@ namespace BreedingWorld
         internal Progress Capture()
         {
             Synchronize();
-            // Eggs retain their parent references after a sale.
             var allEggs = eggs.Take(CageCount).SelectMany(nest => nest).Concat(storedEggs)
                 .Concat(incubatorSlots.Where(egg => egg != null));
-            var creatures = StartingFizz.Concat(OwnedFizz)
-                .Concat(allEggs.SelectMany(egg => new[] { egg.FirstParent, egg.SecondParent }));
+            var creatures = new HashSet<CreatureArchiveEntry>();
+            // A descendant or egg can be the only remaining reference to a sold parent.
+            var pending = new Stack<CreatureArchiveEntry>(StartingFizz.Concat(OwnedFizz).Concat(
+                allEggs.SelectMany(egg => new[] { egg.FirstParent, egg.SecondParent })));
+            while (pending.TryPop(out CreatureArchiveEntry descendant))
+            {
+                if (!creatures.Add(descendant))
+                    continue;
+                if (descendant.FirstParent != null)
+                    pending.Push(descendant.FirstParent);
+                if (descendant.SecondParent != null)
+                    pending.Push(descendant.SecondParent);
+            }
 
             return new Progress
             {
@@ -131,10 +142,12 @@ namespace BreedingWorld
                 newbornNumber = newbornNumber,
                 lastAnalysisNumber = lastDnaAnalysisNumber,
                 fizzCageLevel = (int)CageLevel,
-                creatures = creatures.Distinct().Select(entry => new CreatureSave
+                creatures = creatures.Select(entry => new CreatureSave
                 {
                     id = entry.Id,
                     name = entry.Name,
+                    firstParent = entry.FirstParent?.Id,
+                    secondParent = entry.SecondParent?.Id,
                     analysisNumber = entry.Analysis?.Number ?? 0,
                     sterilized = entry.IsSterilized,
                     appearance = StartingFizz.Contains(entry) ? null
@@ -195,18 +208,32 @@ namespace BreedingWorld
             };
             var starters = restored.StartingFizz.ToDictionary(entry => entry.Id);
             var creatures = new Dictionary<string, CreatureArchiveEntry>(StringComparer.Ordinal);
-            foreach (CreatureSave record in saved.creatures)
+            // Build older creatures first, so parent references always point to existing entries.
+            foreach (CreatureSave record in saved.creatures.OrderBy(record => BirthNumber(record?.id)))
             {
                 Require(record != null && !string.IsNullOrEmpty(record.id) && ValidatedFizzName(record.name) != null &&
                     record.analysisNumber >= 0);
+                bool hasParents = !string.IsNullOrEmpty(record.firstParent) || !string.IsNullOrEmpty(record.secondParent);
                 if (!starters.TryGetValue(record.id, out CreatureArchiveEntry creature))
                 {
-                    Require(record.id.StartsWith("newborn-", StringComparison.Ordinal) &&
-                        int.TryParse(record.id.Substring("newborn-".Length), out int number) &&
-                        number > 0 && number <= saved.newbornNumber && record.appearance != null);
+                    int number = BirthNumber(record.id);
+                    Require(number > 0 && number <= saved.newbornNumber && record.appearance != null);
+                    CreatureArchiveEntry first = null, second = null;
+                    if (hasParents)
+                    {
+                        Require(record.firstParent != record.secondParent &&
+                            BirthNumber(record.firstParent) < number && BirthNumber(record.secondParent) < number);
+                        first = FindCreature(record.firstParent);
+                        second = FindCreature(record.secondParent);
+                    }
                     CreatureOffspring appearance = record.appearance.Restore();
                     creature = new CreatureArchiveEntry(record.id, record.name, CreatureSpecies.Fizz,
-                        appearance.Eye, appearance.Mouth, genotype: appearance.Genes);
+                        appearance.Eye, appearance.Mouth, genotype: appearance.Genes,
+                        firstParent: first, secondParent: second);
+                }
+                else
+                {
+                    Require(!hasParents);
                 }
                 creature.Rename(record.name);
                 if (record.analysisNumber > 0)
@@ -283,6 +310,10 @@ namespace BreedingWorld
             }
             return restored;
         }
+
+        private static int BirthNumber(string id) =>
+            id != null && id.StartsWith("newborn-", StringComparison.Ordinal) &&
+            int.TryParse(id.AsSpan("newborn-".Length), out int number) ? number : 0;
 
         private static bool InRange(double value, double min, double max) => value >= min && value <= max;
 

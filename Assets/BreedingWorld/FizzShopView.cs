@@ -38,19 +38,18 @@ namespace BreedingWorld
             Text Description, Text Mark)> rows = new();
         private readonly Dictionary<CreatureArchiveEntry, Texture2D> portraits = new();
         private readonly HashSet<object> marked = new();
-        private readonly Text[] grades = new Text[InspectorTraits.Length];
         private SaleItem[] stock = Array.Empty<SaleItem>();
         private SaleItem inspected;
         private FizzNurseryState state;
         private StarterSpriteTemplate template;
         private NurseryUI ui;
         private Texture2D foodIcon, eggIcon, fizzSpeciesIcon;
-        private RectTransform view, purchasePage, salePage, details, eggDetails, upgradeTooltip;
+        private RectTransform view, purchasePage, salePage, eggDetails, upgradeTooltip;
+        private CreatureInspectionCard creatureDetails;
         private SmoothScrollRect scroll;
         private Button buy, buyCage, purchaseTab, saleTab, fizzTab, eggTab;
         private (RectTransform Row, Button Buy, Text Requirement) largeBedOffer, hammockOffer;
-        private RawImage preview;
-        private Text balance, packs, empty, nameLabel, genesLabel, analysisLabel, eggName, eggTimer;
+        private Text balance, packs, empty, eggName, eggTimer;
         private Text purchaseFeedback, cageCapacity, rackOccupancy, upgradeTooltipLabel;
         private System.Action<FizzEgg> showEggParents;
         private int observedRevision, observedHeldCount, observedEggCount;
@@ -160,25 +159,11 @@ namespace BreedingWorld
 
         private void BuildInspection(Transform panel)
         {
-            var card = ui.Block(panel, "Генотип", new Rect(381, 193, 727, 437), Linen).rectTransform;
+            var card = ui.Block(panel, "Генотип", new Rect(381, 193, CreatureInspectionCard.Width,
+                CreatureInspectionCard.Height), Linen).rectTransform;
             empty = ui.Label(card, "Выберите Физза, чтобы посмотреть генотип.", new Rect(30, 132, 667, 86), 24, Wood,
                 TextAnchor.MiddleCenter);
-            details = Place(card, "Данные Физза", new Rect(0, 0, 727, 423));
-            var frame = ui.Block(details, "Портрет Физза", new Rect(19, 18, 154, 154), Paper).rectTransform;
-            preview = Portrait(ui, frame, new Rect(10, 10, 134, 134));
-            nameLabel = ui.Label(details, "", new Rect(193, 13, 513, 43), 29, Wood, bold: true);
-            genesLabel = ui.Label(details, "", new Rect(194, 58, 512, 119), 20, Wood);
-            analysisLabel = ui.Label(details, "", new Rect(20, 177, 687, 36), 18, Sage);
-            ui.Label(details, "Выставки", new Rect(20, 219, 685, 26), 19, Sage, bold: true);
-            ui.Label(details, "Бои и захват", new Rect(20, 309, 685, 26), 19, Sage, bold: true);
-            for (int i = 0; i < InspectorTraits.Length; i++)
-            {
-                int y = i < 3 ? 252 : 342;
-                var tile = ui.Block(details, InspectorTraits[i].Label, new Rect(19 + i % 3 * 232, y, 222, 54), Paper)
-                    .rectTransform;
-                ui.Label(tile, InspectorTraits[i].Label, new Rect(9, 0, 160, 54), 18, Wood);
-                grades[i] = ui.Label(tile, "", new Rect(169, 0, 45, 54), 23, Wood, TextAnchor.MiddleCenter, true);
-            }
+            creatureDetails = new CreatureInspectionCard(ui, card, Vector2.zero, GetPortrait);
 
             eggDetails = Place(card, "Данные яйца", new Rect(0, 0, 727, 423));
             var eggFrame = ui.Block(eggDetails, "Яйцо Физза", new Rect(20, 20, 154, 154), Paper).rectTransform;
@@ -385,7 +370,7 @@ namespace BreedingWorld
 
         private void RefreshInspection()
         {
-            details.gameObject.SetActive(inspected.Fizz != null);
+            creatureDetails.Show(inspected.Fizz);
             eggDetails.gameObject.SetActive(inspected.Egg != null);
             empty.enabled = inspected.Key == null;
             empty.text = showEggs
@@ -397,32 +382,7 @@ namespace BreedingWorld
                 eggName.text = inspected.Name;
                 showEggParents(inspected.Egg);
                 eggTimer.text = $"Инкубация на паузе · {Timer(inspected.Egg.StoredRemaining)}";
-                return;
             }
-            if (inspected.Fizz == null)
-                return;
-
-            CreatureArchiveEntry pet = inspected.Fizz;
-            CreatureGenotype genes = pet.Genotype;
-            SetPicture(preview, GetPortrait(pet));
-            nameLabel.text = pet.Name;
-            string sex = genes.Sex switch
-            {
-                CreatureSex.Female => "Самка",
-                CreatureSex.Male => "Самец",
-                CreatureSex.Hermaphrodite => "Гермафродит",
-                _ => "Бесполый"
-            };
-            string appearance = pet.Analysis != null
-                ? $"Размер · {genes.SizeLabel}\n" +
-                    $"Шерсть · {StarterPalette.DescribeColor(genes.Palette.Fur)}\n" +
-                    $"Радужка · {StarterPalette.DescribeColor(genes.Palette.Iris)}"
-                : "Размер · ???\nШерсть · ???\nРадужка · ???";
-            genesLabel.text = $"Вид · {genes.Species}      Пол · {sex}\n{appearance}";
-            analysisLabel.text = pet.Analysis == null ? "Сохранённого анализа ДНК пока нет"
-                : $"Анализ ДНК · {pet.Analysis.Code}";
-            for (int i = 0; i < InspectorTraits.Length; i++)
-                ShowTraitGrade(grades[i], genes, InspectorTraits[i].Trait);
         }
 
         private string Location(CreatureArchiveEntry pet) => state.SaleLocation(pet) switch

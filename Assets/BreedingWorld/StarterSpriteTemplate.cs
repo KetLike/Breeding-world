@@ -39,10 +39,16 @@ namespace BreedingWorld
 
         // The caller owns the generated texture. Expression cels share a fixed anchor on the body.
         public Texture2D CreateTexture(StarterPalette palette, StarterEye eye = StarterEye.Squint,
-            StarterMouth mouth = StarterMouth.Cat)
+            StarterMouth mouth = StarterMouth.Cat) => CreateTexture(palette, eye, mouth, 1);
+
+        internal Texture2D CreateThumbnail(StarterPalette palette, StarterEye eye, StarterMouth mouth) =>
+            CreateTexture(palette, eye, mouth, 11);
+
+        private Texture2D CreateTexture(StarterPalette palette, StarterEye eye, StarterMouth mouth, int step)
         {
-            Color32[] pixels = Compose(palette, eye, mouth);
-            var texture = new Texture2D(CanvasSize, CanvasSize, TextureFormat.RGBA32, false)
+            Color32[] pixels = Compose(palette, eye, mouth, step);
+            int size = CanvasSize / step;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 name = $"Starter {palette.FurHex} {palette.IrisHex} {eye} {mouth}",
                 filterMode = FilterMode.Point,
@@ -53,7 +59,10 @@ namespace BreedingWorld
             return texture;
         }
 
-        internal Color32[] Compose(StarterPalette palette, StarterEye eye, StarterMouth mouth)
+        internal Color32[] Compose(StarterPalette palette, StarterEye eye, StarterMouth mouth) =>
+            Compose(palette, eye, mouth, 1);
+
+        private Color32[] Compose(StarterPalette palette, StarterEye eye, StarterMouth mouth, int step)
         {
             if ((uint)eye >= EyeCount)
                 throw new ArgumentOutOfRangeException(nameof(eye));
@@ -62,15 +71,18 @@ namespace BreedingWorld
 
             var furColors = RgbRamp.ForFur(palette.Fur);
             var irisColors = new RgbRamp(StarterPalette.Artwork.Iris, palette.Iris);
-            var pixels = (Color32[])body.Clone();
-            for (int i = 0; i < pixels.Length; i++)
+            int size = CanvasSize / step;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
             {
-                if (furMask[i].a != 0)
-                    pixels[i] = furColors.Apply(pixels[i]);
+                int source = (y * step + step / 2) * CanvasSize + step / 2;
+                int target = y * size;
+                for (int x = 0; x < size; x++, source += step, target++)
+                    pixels[target] = furMask[source].a != 0 ? furColors.Apply(body[source]) : body[source];
             }
 
-            Blit(pixels, eyes, EyeSlot, EyeColumns, (int)eye, (eyeFurMask, furColors), (irisMask, irisColors));
-            Blit(pixels, mouths, MouthSlot, MouthColumns, (int)mouth, (mouthFurMask, furColors));
+            Blit(pixels, step, eyes, EyeSlot, EyeColumns, (int)eye, (eyeFurMask, furColors), (irisMask, irisColors));
+            Blit(pixels, step, mouths, MouthSlot, MouthColumns, (int)mouth, (mouthFurMask, furColors));
 
             return pixels;
         }
@@ -84,29 +96,38 @@ namespace BreedingWorld
             return texture.GetPixels32();
         }
 
-        private static void Blit(Color32[] pixels, Color32[] atlas, RectInt slot, int columns, int frame,
+        private static void Blit(Color32[] pixels, int step, Color32[] atlas, RectInt slot, int columns, int frame,
             (Color32[] Mask, RgbRamp Colors) fur = default, (Color32[] Mask, RgbRamp Colors) iris = default)
         {
             int stride = slot.width * columns;
             int frameLeft = frame % columns * slot.width;
-            int frameTop = atlas.Length / stride - 1 - frame / columns * slot.height;
-            for (int y = 0; y < slot.height; y++)
+            int frameBottom = atlas.Length / stride - (frame / columns + 1) * slot.height;
+            int slotBottom = CanvasSize - slot.yMax;
+            int size = CanvasSize / step;
+            int sampleOffset = step / 2;
+            int FirstSampleAtOrAfter(int coordinate) => (coordinate - sampleOffset + step - 1) / step;
+            int left = FirstSampleAtOrAfter(slot.xMin);
+            int right = FirstSampleAtOrAfter(slot.xMax);
+            int bottom = FirstSampleAtOrAfter(slotBottom);
+            int top = FirstSampleAtOrAfter(CanvasSize - slot.yMin);
+            for (int y = bottom; y < top; y++)
             {
-                int source = (frameTop - y) * stride + frameLeft;
-                int target = (CanvasSize - 1 - slot.y - y) * CanvasSize + slot.x;
-                for (int x = 0; x < slot.width; x++)
+                int sourceY = frameBottom + y * step + sampleOffset - slotBottom;
+                int source = sourceY * stride + frameLeft + left * step + sampleOffset - slot.x;
+                int target = y * size + left;
+                for (int x = left; x < right; x++, source += step, target++)
                 {
-                    Color32 pixel = atlas[source + x];
+                    Color32 pixel = atlas[source];
                     if (pixel.a == 0)
                         continue;
 
-                    if (iris.Mask != null && iris.Mask[source + x].a != 0)
+                    if (iris.Mask != null && iris.Mask[source].a != 0)
                         pixel = iris.Colors.Apply(pixel);
-                    else if (fur.Mask != null && fur.Mask[source + x].a != 0)
+                    else if (fur.Mask != null && fur.Mask[source].a != 0)
                         pixel = fur.Colors.Apply(pixel);
 
-                    pixel.a = pixels[target + x].a;
-                    pixels[target + x] = pixel;
+                    pixel.a = pixels[target].a;
+                    pixels[target] = pixel;
                 }
             }
         }

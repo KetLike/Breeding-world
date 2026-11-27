@@ -90,6 +90,7 @@ namespace BreedingWorld
                 return false;
 
             AddResident(pet, cage);
+            conditions[pet].BreedingAvailableAt = simulatedUntil + BreedingCooldown;
             HabitatRevision++;
             HatchIncubatorEggs();
             return true;

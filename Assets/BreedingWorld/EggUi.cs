@@ -124,10 +124,13 @@ namespace BreedingWorld
             }
         }
 
+        internal static string TraitGradeLabel(CreatureGenotype genes, CreatureTrait trait) =>
+            genes.IsTraitActive(trait) ? genes.Grades[trait].ToString() : "—";
+
         internal static void ShowTraitGrade(Text target, CreatureGenotype genes, CreatureTrait trait)
         {
             GeneGrade grade = genes.Grades[trait];
-            target.text = genes.IsTraitActive(trait) ? grade.ToString() : "—";
+            target.text = TraitGradeLabel(genes, trait);
             target.color = grade >= GeneGrade.S ? Hex(0x975121) : grade >= GeneGrade.A ? Sage : Wood;
         }
 

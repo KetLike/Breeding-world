@@ -27,7 +27,7 @@ namespace BreedingWorld
         private Button launcher, eggsTab, foodTab;
         private RectTransform view, modal, eggsSection, grid, tooltip, foodSection;
         private SmoothScrollRect scroll;
-        private Text heading, hint, foodCount, tooltipTimer;
+        private Text heading, balance, hint, foodCount, tooltipTimer;
         private Action<FizzEgg> showTooltipParents;
         private Func<FizzEgg, bool> placeEgg;
         private bool available = true;
@@ -50,7 +50,8 @@ namespace BreedingWorld
                 () => Open("Инвентарь"), 19);
             modal = Place(view, "Меню инвентаря", ViewBounds);
             var panel = Panel(ui, modal, "Инвентарь", new Rect(266, 202, 1004, 620));
-            heading = ui.Label(panel, "", new Rect(29, 17, 716, 59), 33, Wood, bold: true);
+            heading = ui.Label(panel, "", new Rect(29, 17, 530, 59), 33, Wood, bold: true);
+            balance = ui.Label(panel, "", new Rect(569, 17, 230, 59), 22, Wood, TextAnchor.MiddleRight, true);
             Action(ui, panel, "inventory.close", new Rect(817, 22, 150, 48), "Готово", Close);
             eggsTab = Action(ui, panel, "inventory.tab.eggs", new Rect(30, 91, 245, 47), "Яйца существ",
                 () => SelectTab(false));
@@ -123,6 +124,7 @@ namespace BreedingWorld
             state.Synchronize();
             placeEgg = selection;
             heading.text = title;
+            balance.text = $"Баланс · {CoinAmount(state.Coins)}";
             foodTab.interactable = selection == null;
             EventSystem.current?.SetSelectedGameObject(null);
             modal.gameObject.SetActive(true);

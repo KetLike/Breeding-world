@@ -66,6 +66,17 @@ namespace BreedingWorld
 
         internal static Color Hex(int hex) => new Color32((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex, 255);
 
+        internal static string CoinAmount(int amount)
+        {
+            string unit = amount % 100 is >= 11 and <= 14 ? "монет" : (amount % 10) switch
+            {
+                1 => "монета",
+                2 or 3 or 4 => "монеты",
+                _ => "монет"
+            };
+            return $"{amount} {unit}";
+        }
+
         internal static RectTransform Place(Transform parent, string name, Rect bounds)
         {
             var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
