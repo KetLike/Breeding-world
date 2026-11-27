@@ -84,6 +84,7 @@ namespace BreedingWorld
             BuildComputer();
             BuildVet();
             BuildTechnicalShop();
+            BuildListings();
             ShowComputerPage(ComputerPage.Hub);
             view.gameObject.SetActive(false);
             view.gameObject.AddComponent<RoomOverlay>();
@@ -218,6 +219,8 @@ namespace BreedingWorld
                     RefreshBalance();
                 else if (computerPage == ComputerPage.Technical)
                     RefreshTechnicalShop();
+                else if (computerPage == ComputerPage.Listings)
+                    RefreshListingsLive();
             }
 
             if (!GameMenu.UseGameplayEscape())
@@ -227,6 +230,8 @@ namespace BreedingWorld
                 CancelSale();
             else if (computerPage == ComputerPage.Vet && pendingVetOrder.HasValue)
                 CancelVetOrder();
+            else if (computerPage == ComputerPage.Listings && pendingListingSale.HasValue)
+                CancelListingSale();
             else if (computerPage != ComputerPage.Hub)
                 OpenComputer();
             else

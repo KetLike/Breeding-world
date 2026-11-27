@@ -6,6 +6,8 @@ namespace BreedingWorld
 {
     public readonly struct StarterPalette
     {
+        internal enum ColorFamily { Grey, Black, White, Red, Yellow, Green, Cyan, Blue, Lilac }
+
         internal static readonly StarterPalette Artwork = new(new Color32(205, 120, 209, 255),
             new Color32(239, 163, 29, 255));
         private static readonly CultureInfo DisplayCulture = CultureInfo.GetCultureInfo("ru-RU");
@@ -24,38 +26,55 @@ namespace BreedingWorld
 
         internal static string DescribeColor(Color32 color)
         {
+            int chroma = Mathf.Max(color.r, color.g, color.b) - Mathf.Min(color.r, color.g, color.b);
+            string percent = (chroma * 100f / byte.MaxValue).ToString("0.#", DisplayCulture);
+            return $"{ColorFamilyName(ClassifyColor(color))} · {percent}%";
+        }
+
+        internal static ColorFamily ClassifyColor(Color32 color)
+        {
             int max = Mathf.Max(color.r, Mathf.Max(color.g, color.b));
             int min = Mathf.Min(color.r, Mathf.Min(color.g, color.b));
             // HSV S × V is the RGB channel spread, normalized to the channel range.
             int chroma = (max - min) * 100;
             int value = max * 100;
-            string name = "Серый";
             if (chroma < 5 * byte.MaxValue)
             {
                 if (value < 30 * byte.MaxValue)
-                    name = "Черный";
-                else if (value > 80 * byte.MaxValue)
-                    name = "Белый";
+                    return ColorFamily.Black;
+                if (value > 80 * byte.MaxValue)
+                    return ColorFamily.White;
             }
             else if (chroma >= 30 * byte.MaxValue)
             {
                 Color.RGBToHSV(color, out float hue, out _, out _);
                 // The small offset keeps exact sector boundaries on the upper side after float conversion.
                 int sector = Mathf.FloorToInt(hue * 6f + .500001f) % 6;
-                name = sector switch
+                return sector switch
                 {
-                    1 => "Жёлтый",
-                    2 => "Зелёный",
-                    3 => "Циан",
-                    4 => "Синий",
-                    5 => "Лиловый",
-                    _ => "Красный"
+                    1 => ColorFamily.Yellow,
+                    2 => ColorFamily.Green,
+                    3 => ColorFamily.Cyan,
+                    4 => ColorFamily.Blue,
+                    5 => ColorFamily.Lilac,
+                    _ => ColorFamily.Red
                 };
             }
-
-            string percent = (chroma / (float)byte.MaxValue).ToString("0.#", DisplayCulture);
-            return $"{name} · {percent}%";
+            return ColorFamily.Grey;
         }
+
+        internal static string ColorFamilyName(ColorFamily family) => family switch
+        {
+            ColorFamily.Black => "Черный",
+            ColorFamily.White => "Белый",
+            ColorFamily.Red => "Красный",
+            ColorFamily.Yellow => "Жёлтый",
+            ColorFamily.Green => "Зелёный",
+            ColorFamily.Cyan => "Циан",
+            ColorFamily.Blue => "Синий",
+            ColorFamily.Lilac => "Лиловый",
+            _ => "Серый"
+        };
 
         public static bool TryParse(string furHex, string irisHex, out StarterPalette palette)
         {

@@ -3,41 +3,31 @@ using UnityEngine;
 namespace BreedingWorld
 {
     public enum GeneGrade { E, D, C, B, A, S, SS }
-    public enum EarGene { Curled, Scalloped, None }
-    public enum TailGene { Plume, Fan, None }
-    [System.Flags]
-    public enum MarkGene { None = 0, SunTuft = 1, Freckles = 2 }
     public enum SizeGene { Small, Large, Medium }
     public enum CreatureSex { Female, Male, Hermaphrodite, Sexless }
     public enum ReproductionMode { Sexual, Asexual }
 
     public readonly struct CreatureGenotype
     {
-        private const CreatureTrait StarterTraits = CreatureTrait.Exterior | CreatureTrait.Composure
+        private const CreatureTrait FizzTraits = CreatureTrait.Exterior | CreatureTrait.Composure
             | CreatureTrait.Reaction | CreatureTrait.Accuracy;
 
-        public readonly EarGene Ears;
-        public readonly TailGene Tail;
-        public readonly MarkGene Mark;
         public readonly SizeGene Size;
         private readonly CreatureSpecies species;
         private readonly CreatureSex sex;
         public readonly CreatureTraitGrades Grades;
         public readonly StarterPalette Palette;
 
-        public CreatureGenotype(CreatureSpecies species, EarGene ears, TailGene tail, MarkGene mark,
-            SizeGene size, CreatureSex sex, CreatureTraitGrades grades, StarterPalette palette)
+        public CreatureGenotype(CreatureSpecies species, SizeGene size, CreatureSex sex,
+            CreatureTraitGrades grades, StarterPalette palette)
         {
             if ((uint)sex > (uint)CreatureSex.Sexless)
                 throw new System.ArgumentOutOfRangeException(nameof(sex));
 
             this.species = species ?? throw new System.ArgumentNullException(nameof(species));
             this.sex = sex;
-            Ears = ears;
-            Tail = tail;
-            Mark = mark;
             Size = size;
-            Grades = grades.ForActiveTraits(TraitsFor(ears));
+            Grades = grades.ForActiveTraits(TraitsFor(species));
             Palette = palette;
         }
 
@@ -45,14 +35,11 @@ namespace BreedingWorld
         public string Species => SpeciesDefinition.Name;
         public CreatureSex Sex => SpeciesDefinition.FixedSex ?? sex;
         public ReproductionMode Reproduction => Sex == CreatureSex.Sexless ? ReproductionMode.Asexual : ReproductionMode.Sexual;
-        public CreatureTrait ActiveTraits => TraitsFor(Ears);
+        public CreatureTrait ActiveTraits => TraitsFor(SpeciesDefinition);
         public bool IsTraitActive(CreatureTrait trait) => trait != CreatureTrait.None && (ActiveTraits & trait) == trait;
 
-        private static CreatureTrait TraitsFor(EarGene ears) => ears switch
-        {
-            EarGene.Curled or EarGene.Scalloped => CreatureTrait.All,
-            _ => StarterTraits
-        };
+        private static CreatureTrait TraitsFor(CreatureSpecies species) =>
+            species.Id == CreatureSpecies.Fizz.Id ? FizzTraits : CreatureTrait.All;
 
         public string SizeLabel => Size switch
         {
@@ -61,34 +48,12 @@ namespace BreedingWorld
             _ => "Средний"
         };
 
-        public string ShapeLabel => (Ears switch
-        {
-            EarGene.Curled => "Уши-завитки",
-            EarGene.Scalloped => "Уши-лепестки",
-            _ => "Без ушей"
-        }) + " · " + (Tail switch
-        {
-            TailGene.Plume => "хвост-перо",
-            TailGene.Fan => "хвост-веер",
-            _ => "без хвоста"
-        });
-
-        public string MarkLabel => Mark switch
-        {
-            MarkGene.None => "Без отметин",
-            MarkGene.SunTuft => "Хохолок",
-            MarkGene.Freckles => "Веснушки",
-            _ => "Хохолок и веснушки"
-        };
-
-        public static readonly CreatureGenotype Sun = new(CreatureSpecies.Fizz, EarGene.None,
-            TailGene.None, MarkGene.None, SizeGene.Medium, CreatureSex.Sexless,
+        public static readonly CreatureGenotype Sun = new(CreatureSpecies.Fizz, SizeGene.Medium, CreatureSex.Sexless,
             new CreatureTraitGrades(exterior: GeneGrade.B, plasticity: GeneGrade.E, composure: GeneGrade.B,
                 reaction: GeneGrade.A, accuracy: GeneGrade.SS, control: GeneGrade.E),
             new StarterPalette(new Color32(255, 218, 50, 255), new Color32(58, 224, 255, 255)));
 
-        public static readonly CreatureGenotype Lilac = new(CreatureSpecies.Fizz, EarGene.None,
-            TailGene.None, MarkGene.None, SizeGene.Medium, CreatureSex.Sexless,
+        public static readonly CreatureGenotype Lilac = new(CreatureSpecies.Fizz, SizeGene.Medium, CreatureSex.Sexless,
             new CreatureTraitGrades(exterior: GeneGrade.A, plasticity: GeneGrade.E, composure: GeneGrade.S,
                 reaction: GeneGrade.C, accuracy: GeneGrade.B, control: GeneGrade.E),
             new StarterPalette(Color.white, Color.white));
@@ -110,17 +75,16 @@ namespace BreedingWorld
 
             return new[]
             {
-                Inherit(first.Ears, second.Tail, first.Mark | second.Mark, first, second),
-                Inherit(first.Ears, first.Tail, first.Mark, first, second),
-                Inherit(second.Ears, first.Tail, second.Mark, first, second),
-                Inherit(second.Ears, second.Tail, first.Mark | second.Mark, first, second)
+                Inherit(first, second),
+                Inherit(first, second),
+                Inherit(first, second),
+                Inherit(first, second)
             };
         }
 
-        private static CreatureGenotype Inherit(EarGene ears, TailGene tail,
-            MarkGene mark, CreatureGenotype first, CreatureGenotype second)
+        private static CreatureGenotype Inherit(CreatureGenotype first, CreatureGenotype second)
         {
-            CreatureTrait active = TraitsFor(ears);
+            CreatureTrait active = first.ActiveTraits;
             GeneGrade Pick(CreatureTrait trait)
             {
                 if ((active & trait) == 0)
@@ -129,7 +93,7 @@ namespace BreedingWorld
             }
 
             CreatureSpecies species = first.SpeciesDefinition;
-            return new CreatureGenotype(species, ears, tail, mark, RollSize(first.Size, second.Size),
+            return new CreatureGenotype(species, RollSize(first.Size, second.Size),
                 species.FixedSex ?? RollSex(first.Reproduction),
                 new CreatureTraitGrades(Pick(CreatureTrait.Exterior), Pick(CreatureTrait.Plasticity),
                     Pick(CreatureTrait.Composure), Pick(CreatureTrait.Reaction), Pick(CreatureTrait.Accuracy),

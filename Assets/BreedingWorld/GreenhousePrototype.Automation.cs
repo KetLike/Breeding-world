@@ -50,9 +50,6 @@ namespace BreedingWorld
                     size = genes.Size.ToString(),
                     fur_hex = genes.Palette.FurHex,
                     iris_hex = genes.Palette.IrisHex,
-                    ears = genes.Ears.ToString(),
-                    tail = genes.Tail.ToString(),
-                    marks = genes.Mark.ToString(),
                     traits = new
                     {
                         exterior = ReadTrait(genes, CreatureTrait.Exterior),

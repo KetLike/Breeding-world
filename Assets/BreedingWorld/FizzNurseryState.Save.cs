@@ -24,6 +24,10 @@ namespace BreedingWorld
             public EggSave[] storedEggs;
             public IncubatorSave[] incubator;
             public RobotSave[] robots;
+            public int nurseryRating; // Legacy rating awarded one point per sale.
+            public int nurseryRatingPoints;
+            public BuyerListing[] buyerListings;
+            public double nextBuyerRefreshAt;
         }
 
         [Serializable]
@@ -85,9 +89,6 @@ namespace BreedingWorld
         [Serializable]
         internal sealed class AppearanceSave
         {
-            public EarGene ears;
-            public TailGene tail;
-            public MarkGene mark;
             public SizeGene size;
             public CreatureSex sex;
             public StarterEye eye;
@@ -97,9 +98,6 @@ namespace BreedingWorld
 
             internal AppearanceSave(CreatureGenotype genes, StarterEye eye, StarterMouth mouth)
             {
-                ears = genes.Ears;
-                tail = genes.Tail;
-                mark = genes.Mark;
                 size = genes.Size;
                 sex = genes.Sex;
                 this.eye = eye;
@@ -113,13 +111,11 @@ namespace BreedingWorld
 
             internal CreatureOffspring Restore()
             {
-                Require(Enum.IsDefined(typeof(EarGene), ears) && Enum.IsDefined(typeof(TailGene), tail) &&
-                    (mark & ~(MarkGene.SunTuft | MarkGene.Freckles)) == MarkGene.None &&
-                    Enum.IsDefined(typeof(SizeGene), size) && Enum.IsDefined(typeof(CreatureSex), sex) &&
+                Require(Enum.IsDefined(typeof(SizeGene), size) && Enum.IsDefined(typeof(CreatureSex), sex) &&
                     Enum.IsDefined(typeof(StarterEye), eye) && Enum.IsDefined(typeof(StarterMouth), mouth) &&
                     grades?.Length == 6 && grades.All(grade => (uint)grade <= (uint)GeneGrade.SS));
                 var traits = new CreatureTraitGrades(grades[0], grades[1], grades[2], grades[3], grades[4], grades[5]);
-                var genes = new CreatureGenotype(CreatureSpecies.Fizz, ears, tail, mark, size, sex, traits,
+                var genes = new CreatureGenotype(CreatureSpecies.Fizz, size, sex, traits,
                     new StarterPalette(fur, iris));
                 return new CreatureOffspring(genes, eye, mouth);
             }
@@ -155,6 +151,9 @@ namespace BreedingWorld
                 incubatorLevel = (int)CurrentIncubatorLevel,
                 hasGenoscope = HasGenoscope,
                 fizzCageLevel = (int)CageLevel,
+                nurseryRatingPoints = NurseryRatingPoints,
+                buyerListings = buyerListings?.ToArray(),
+                nextBuyerRefreshAt = nextBuyerRefreshAt,
                 creatures = creatures.Select(entry => new CreatureSave
                 {
                     id = entry.Id,
@@ -211,6 +210,8 @@ namespace BreedingWorld
                 InRange(saved.nextBreedingCheck - saved.elapsed, 0, BreedingCheckInterval + .001) &&
                 saved.nextBreedingCheck > saved.elapsed && saved.coins >= 0 && saved.foodPacks >= 0 &&
                 saved.newbornNumber >= 0 && saved.lastAnalysisNumber >= 0 &&
+                saved.nurseryRating >= 0 && saved.nurseryRatingPoints >= 0 &&
+                (saved.nurseryRating == 0 || saved.nurseryRatingPoints == 0) &&
                 (uint)saved.incubatorLevel <= (uint)IncubatorLevel.Preview &&
                 (uint)saved.fizzCageLevel <= (uint)FizzCageLevel.Hammock &&
                 saved.creatures != null && saved.residents != null &&
@@ -224,6 +225,8 @@ namespace BreedingWorld
                 nextBreedingCheck = saved.nextBreedingCheck,
                 Coins = saved.coins,
                 FoodPacks = saved.foodPacks,
+                NurseryRatingPoints = saved.nurseryRating > 0
+                    ? MigrateLegacyRating(saved.nurseryRating) : saved.nurseryRatingPoints,
                 newbornNumber = saved.newbornNumber,
                 CageCount = saved.cages.Length,
                 // Old saves already had both instruments and the full incubator.
@@ -352,6 +355,23 @@ namespace BreedingWorld
                     NextPetAt = record.nextPetAt
                 };
             }
+            if (saved.nextBuyerRefreshAt != 0 || saved.buyerListings?.Length > 0)
+            {
+                var listings = saved.buyerListings ?? Array.Empty<BuyerListing>();
+                int listingRating = saved.nurseryRating > 0 ? saved.nurseryRating : restored.NurseryRatingPoints;
+                Require(listings.Length <= restored.BuyerListingLimit && listings.All(listing =>
+                    listing != null && listing.IsValidSave(listingRating)) &&
+                    listings.Select(listing => listing.BuyerName).Distinct().Count() == listings.Length &&
+                    listings.Count(listing => listing.IsPinned) <= restored.BuyerPinLimit);
+                Require(saved.nextBuyerRefreshAt == 0 ||
+                    InRange(saved.nextBuyerRefreshAt - saved.elapsed, 0, BuyerRefreshInterval + .001) &&
+                    saved.nextBuyerRefreshAt > saved.elapsed);
+                restored.buyerListings = listings.Select(listing => listing.WithSupportedRequirements()).ToArray();
+                restored.nextBuyerRefreshAt = saved.nextBuyerRefreshAt == 0
+                    ? saved.elapsed + BuyerRefreshInterval : saved.nextBuyerRefreshAt;
+            }
+            else
+                Require(restored.NurseryRatingPoints == 0);
             return restored;
         }
 

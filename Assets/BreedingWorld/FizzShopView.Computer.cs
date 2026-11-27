@@ -7,12 +7,12 @@ namespace BreedingWorld
 {
     public sealed partial class FizzShopView
     {
-        private enum ComputerPage { Hub, Shop, Vet, Technical }
+        private enum ComputerPage { Hub, Shop, Vet, Technical, Listings }
 
         [SerializeField] private Texture2D shopCardArt, vetCardArt, listingsCardArt, technicalShopCardArt;
 
         private ComputerPage computerPage;
-        private RectTransform computerHub, shopPage, vetPage, technicalPage;
+        private RectTransform computerHub, shopPage, vetPage, technicalPage, listingsPage;
 
         private void BuildComputer()
         {
@@ -22,7 +22,7 @@ namespace BreedingWorld
             Action(ui, panel, "computer.close", new Rect(959, 21, 149, 48), "Готово", Close);
             BuildComputerCard(panel, 0, "computer.shop", "Зоомагазин", shopCardArt, Open);
             BuildComputerCard(panel, 1, "computer.vet", "Ветеринарная станция", vetCardArt, OpenVet);
-            BuildComputerCard(panel, 2, "computer.listings", "Площадка объявлений", listingsCardArt, null);
+            BuildComputerCard(panel, 2, "computer.listings", "Площадка объявлений", listingsCardArt, OpenListings);
             BuildComputerCard(panel, 3, "computer.technical-shop", "Техническая лавка", technicalShopCardArt, OpenTechnicalShop);
         }
 
@@ -59,6 +59,7 @@ namespace BreedingWorld
             shopPage.gameObject.SetActive(page == ComputerPage.Shop);
             vetPage.gameObject.SetActive(page == ComputerPage.Vet);
             technicalPage.gameObject.SetActive(page == ComputerPage.Technical);
+            listingsPage.gameObject.SetActive(page == ComputerPage.Listings);
         }
     }
 }

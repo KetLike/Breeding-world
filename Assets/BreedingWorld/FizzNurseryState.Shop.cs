@@ -137,31 +137,38 @@ namespace BreedingWorld
                 return false;
 
             foreach (CreatureArchiveEntry pet in pets)
-            {
-                if (locations.Remove(pet, out int cage))
-                {
-                    roster.Remove(pet);
-                    conditions.Remove(pet);
-                    if (cage >= 0)
-                        population[cage]--;
-                }
-                else
-                {
-                    heldFizz.Remove(pet);
-                }
-            }
+                RemoveSoldFizz(pet);
             foreach (FizzEgg egg in eggs)
                 storedEggs.Remove(egg);
 
             payout = pets.Count * FizzPrice + eggs.Count * EggPrice;
+            CompleteSale(payout, creaturesFreed: pets.Count > 0);
+            return true;
+        }
+
+        private void RemoveSoldFizz(CreatureArchiveEntry pet)
+        {
+            if (!locations.Remove(pet, out int cage))
+            {
+                heldFizz.Remove(pet);
+                return;
+            }
+
+            roster.Remove(pet);
+            conditions.Remove(pet);
+            if (cage >= 0)
+                population[cage]--;
+        }
+
+        private void CompleteSale(int payout, bool creaturesFreed)
+        {
             Coins += payout;
             HabitatRevision++;
-            if (pets.Count > 0)
+            if (creaturesFreed)
             {
                 HatchReadyEggs();
                 HatchIncubatorEggs();
             }
-            return true;
         }
     }
 }

@@ -94,8 +94,7 @@ namespace BreedingWorld
         private static CreatureGenotype FizzGenes(SizeGene size, int fur, int iris,
             GeneGrade exterior, GeneGrade composure, GeneGrade reaction, GeneGrade accuracy)
         {
-            return new CreatureGenotype(CreatureSpecies.Fizz, EarGene.None, TailGene.None,
-                MarkGene.None, size, CreatureSex.Sexless,
+            return new CreatureGenotype(CreatureSpecies.Fizz, size, CreatureSex.Sexless,
                 new CreatureTraitGrades(exterior, GeneGrade.E, composure, reaction, accuracy, GeneGrade.E),
                 new StarterPalette(Rgb(fur), Rgb(iris)));
         }

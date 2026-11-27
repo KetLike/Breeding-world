@@ -141,6 +141,7 @@ namespace BreedingWorld
                 nextEvent = NextEventTime();
             }
             AdvanceConditions(gameTime);
+            AdvanceBuyerListings();
         }
 
         private double NextEventTime() => Math.Min(Math.Min(nextBreedingCheck, NextRobotEvent()),
