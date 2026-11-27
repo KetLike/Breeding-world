@@ -3,17 +3,81 @@ using System.Linq;
 
 namespace BreedingWorld
 {
-    internal enum FeedResult { Filled, EmptyInventory, FullFeeder }
+    internal enum FeedResult { Filled, EmptyInventory, FullFeeder, Unavailable }
+    internal enum FizzCageLevel { SmallBed = 1, LargeBed, Hammock }
 
     internal sealed partial class FizzNurseryState
     {
         internal const int FoodPrice = 10;
         internal const int FizzPrice = 5;
         internal const int EggPrice = 2;
+        internal const int CagePrice = 25;
+        internal const int DnaAnalysisPrice = 10;
+        internal const int SterilizationPrice = 15;
+
+        private int lastDnaAnalysisNumber;
 
         internal int Coins { get; private set; } = FoodPrice;
         internal int FoodPacks { get; private set; } = 3;
+        internal FizzCageLevel CageLevel { get; private set; } = FizzCageLevel.SmallBed;
         internal IEnumerable<CreatureArchiveEntry> OwnedFizz => roster.Concat(heldFizz);
+        internal IEnumerable<CreatureArchiveEntry> DnaArchive => OwnedFizz.Where(entry => entry.Analysis != null)
+            .OrderBy(entry => entry.Analysis.Number);
+
+        internal bool CanBuyDnaAnalysis(CreatureArchiveEntry entry) =>
+            OwnsFizz(entry) && entry.Analysis == null && Coins >= DnaAnalysisPrice &&
+            lastDnaAnalysisNumber < int.MaxValue;
+
+        internal bool TryBuyDnaAnalysis(CreatureArchiveEntry entry)
+        {
+            if (!CanBuyDnaAnalysis(entry))
+                return false;
+
+            entry.Analyze(++lastDnaAnalysisNumber);
+            Coins -= DnaAnalysisPrice;
+            HabitatRevision++;
+            return true;
+        }
+
+        internal bool CanSterilize(CreatureArchiveEntry entry) =>
+            OwnsFizz(entry) && !entry.IsSterilized && Coins >= SterilizationPrice;
+
+        internal bool TrySterilize(CreatureArchiveEntry entry)
+        {
+            if (!CanSterilize(entry))
+                return false;
+
+            Synchronize();
+            entry.Sterilize();
+            Coins -= SterilizationPrice;
+            HabitatRevision++;
+            return true;
+        }
+
+        private bool OwnsFizz(CreatureArchiveEntry entry) =>
+            entry != null && (locations.ContainsKey(entry) || heldFizz.Contains(entry));
+
+        internal static int CageUpgradePrice(FizzCageLevel level) => level switch
+        {
+            FizzCageLevel.LargeBed => 50,
+            FizzCageLevel.Hammock => 100,
+            _ => 0
+        };
+
+        internal bool IsNextCageUpgrade(FizzCageLevel level) => (int)level == (int)CageLevel + 1;
+
+        internal bool TryBuyCageUpgrade(FizzCageLevel level)
+        {
+            int price = CageUpgradePrice(level);
+            if (price == 0 || !IsNextCageUpgrade(level) || Coins < price)
+                return false;
+
+            Synchronize();
+            Coins -= price;
+            CageLevel = level;
+            HabitatRevision++;
+            return true;
+        }
 
         internal bool TryBuyFood()
         {
@@ -25,8 +89,24 @@ namespace BreedingWorld
             return true;
         }
 
+        internal bool TryBuyCage()
+        {
+            if (CageCount >= MaxCageCount || Coins < CagePrice)
+                return false;
+
+            Synchronize();
+            Coins -= CagePrice;
+            CageCount++;
+            HabitatRevision++;
+            HatchReadyEggs();
+            return true;
+        }
+
         internal FeedResult FeedCage(int cage)
         {
+            if (!OwnsCage(cage))
+                return FeedResult.Unavailable;
+
             Synchronize();
             // A feeder displayed as 100% does not spend another pack.
             if (FoodLevel(cage) > .99)
@@ -39,7 +119,7 @@ namespace BreedingWorld
             return FeedResult.Filled;
         }
 
-        internal int SaleLocation(CreatureArchiveEntry entry) => locations.TryGetValue(entry, out int cage) ? cage : CageCount;
+        internal int SaleLocation(CreatureArchiveEntry entry) => locations.TryGetValue(entry, out int cage) ? cage : MaxCageCount;
 
         internal bool TrySell(IReadOnlyCollection<CreatureArchiveEntry> pets, IReadOnlyCollection<FizzEgg> eggs, out int payout)
         {
@@ -47,7 +127,7 @@ namespace BreedingWorld
             payout = 0;
             if (pets.Count + eggs.Count == 0 || pets.Distinct().Count() != pets.Count ||
                 eggs.Distinct().Count() != eggs.Count ||
-                pets.Any(pet => pet == null || !locations.ContainsKey(pet) && !heldFizz.Contains(pet)) ||
+                pets.Any(pet => !OwnsFizz(pet)) ||
                 eggs.Any(egg => !storedEggs.Contains(egg)))
                 return false;
 

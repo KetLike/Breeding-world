@@ -6,7 +6,8 @@ namespace BreedingWorld
 {
     public sealed partial class FizzNursery
     {
-        private readonly Button[] nestEggs = new Button[FizzNurseryState.EggCapacity];
+        private readonly Button[] nestEggs = new Button[FizzNurseryState.MaxNestCapacity];
+        private FizzCageLevel displayedCageLevel;
         private Texture2D eggIcon;
         private RectTransform eggDetails;
         private Button nestButton, takeAllEggs, placeEgg, previousEgg, nextEgg;
@@ -22,8 +23,7 @@ namespace BreedingWorld
             for (int i = 0; i < nestEggs.Length; i++)
             {
                 int index = i;
-                float x = 137 + i * 89;
-                Button button = ui.Button(habitat, $"nursery.egg.{i + 1}", new Rect(x, 678, 67, 74),
+                Button button = ui.Button(habitat, $"nursery.egg.{i + 1}", new Rect(0, 0, 67, 74),
                     Color.clear, () => OpenEggDetails(index));
                 button.transition = Selectable.Transition.None;
                 ui.Picture(button.transform, "Яйцо", new Rect(0, 0, 67, 74), eggIcon);
@@ -32,6 +32,7 @@ namespace BreedingWorld
             }
             nestButton = ActionButton(habitat, "nursery.eggs", new Rect(180, 841, 116, 48), "Яйца", () => OpenEggDetails(0));
             nestLabel = nestButton.GetComponentInChildren<Text>();
+            nestLabel.fontSize = 18;
             takeAllEggs = ActionButton(habitat, "nursery.eggs.take.all", new Rect(306, 841, 153, 48),
                 "Забрать все", TakeAllEggs);
             placeEgg = EggUi.Action(ui, habitat, "nursery.eggs.place", new Rect(469, 841, 184, 48),
@@ -113,14 +114,17 @@ namespace BreedingWorld
 
         private void RefreshEggs()
         {
+            if (displayedCageLevel != state.CageLevel)
+                UpdateNestLayout();
+
             var eggs = state.EggsIn(activeCage);
             for (int i = 0; i < nestEggs.Length; i++)
                 nestEggs[i].gameObject.SetActive(i < eggs.Count);
             nestButton.gameObject.SetActive(eggs.Count > 0);
             takeAllEggs.gameObject.SetActive(eggs.Count > 0);
-            placeEgg.interactable = eggs.Count < nestEggs.Length && state.StoredEggs.Count > 0;
+            placeEgg.interactable = eggs.Count < state.NestCapacity && state.StoredEggs.Count > 0;
             if (eggs.Count > 0)
-                nestLabel.text = $"Яйца · {eggs.Count}";
+                nestLabel.text = $"Яйца {eggs.Count}/{state.NestCapacity}";
             if (selectedEgg == null)
                 return;
 
@@ -140,6 +144,24 @@ namespace BreedingWorld
                 return;
             }
             SelectEgg(displayedEgg);
+        }
+
+        private void UpdateNestLayout()
+        {
+            displayedCageLevel = state.CageLevel;
+            habitatBackground.sprite = displayedCageLevel switch
+            {
+                FizzCageLevel.SmallBed => smallBedArt,
+                FizzCageLevel.Hammock => hammockArt,
+                _ => habitatArt
+            };
+            for (int i = 0; i < state.NestCapacity; i++)
+            {
+                Vector2 position = displayedCageLevel == FizzCageLevel.SmallBed
+                    ? new Vector2(225 + i * 84, -723)
+                    : i < 4 ? new Vector2(137 + i * 89, -678) : new Vector2(258 + (i - 4) * 94, -400);
+                nestEggs[i].image.rectTransform.anchoredPosition = position;
+            }
         }
 
         private void RefreshEggDetails()

@@ -6,19 +6,6 @@ namespace BreedingWorld
 {
     public sealed partial class GreenhousePrototype
     {
-        private bool previousRunInBackground;
-
-        private void EnableBackgroundPlay()
-        {
-            previousRunInBackground = Application.runInBackground;
-            Application.runInBackground = true;
-        }
-
-        private void RestoreBackgroundPlay()
-        {
-            Application.runInBackground = previousRunInBackground;
-        }
-
         public RectTransform AutomationUiRoot => root;
         public GameObject AutomationLaboratory => laboratory;
         public Button AutomationBackgroundButton => backgroundButton;

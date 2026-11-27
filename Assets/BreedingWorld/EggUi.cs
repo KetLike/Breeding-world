@@ -131,6 +131,79 @@ namespace BreedingWorld
             target.color = grade >= GeneGrade.S ? Hex(0x975121) : grade >= GeneGrade.A ? Sage : Wood;
         }
 
+        internal sealed class TraitGrid
+        {
+            private readonly RectTransform group, tooltipLayer, viewport, tooltip;
+            private readonly Text tooltipLabel;
+            private readonly Text[] grades = new Text[InspectorTraits.Length];
+
+            internal TraitGrid(NurseryUI ui, Transform panel, RectTransform tooltipLayer, Rect firstCell, string id,
+                Color? cellColor = null)
+            {
+                const int columns = 3;
+                const int gapX = 9;
+                const int gapY = 7;
+                int rows = (grades.Length + columns - 1) / columns;
+                group = Place(panel, "Оценки характеристик", new Rect(firstCell.x, firstCell.y,
+                    columns * (firstCell.width + gapX) - gapX, rows * (firstCell.height + gapY) - gapY));
+                this.tooltipLayer = tooltipLayer;
+                viewport = (RectTransform)tooltipLayer.GetComponentInParent<Canvas>().rootCanvas.transform;
+                tooltip = ui.Block(tooltipLayer, "Подсказка характеристики", new Rect(0, 0, 212, 42), Sage)
+                    .rectTransform;
+                tooltipLabel = ui.Label(tooltip, "", new Rect(12, 0, 188, 42), 20, Paper, TextAnchor.MiddleCenter, true);
+                tooltip.gameObject.SetActive(false);
+
+                for (int i = 0; i < grades.Length; i++)
+                {
+                    string label = InspectorTraits[i].Label;
+                    var tile = ui.Block(group, $"{id}.{i + 1}",
+                        new Rect(i % columns * (firstCell.width + gapX), i / columns * (firstCell.height + gapY),
+                            firstCell.width, firstCell.height), cellColor ?? Linen);
+                    tile.raycastTarget = true;
+                    grades[i] = ui.Label(tile.transform, "", new Rect(Vector2.zero, firstCell.size), 30, Wood,
+                        TextAnchor.MiddleCenter, true);
+                    tile.gameObject.AddComponent<ArchiveCardHover>().Configure(
+                        pointer => ShowTooltip(label, pointer), HideTooltip);
+                }
+
+                group.gameObject.SetActive(false);
+            }
+
+            internal void Show(CreatureGenotype? genotype)
+            {
+                group.gameObject.SetActive(genotype.HasValue);
+                if (genotype is not CreatureGenotype genes)
+                    return;
+
+                for (int i = 0; i < grades.Length; i++)
+                    ShowTraitGrade(grades[i], genes, InspectorTraits[i].Trait);
+            }
+
+            internal void HideTooltip()
+            {
+                if (tooltip != null)
+                    tooltip.gameObject.SetActive(false);
+            }
+
+            private void ShowTooltip(string label, PointerEventData pointer)
+            {
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(tooltipLayer, pointer.position,
+                    pointer.enterEventCamera, out Vector2 cursor))
+                    return;
+
+                const float inset = 8;
+                const float offset = 16;
+                var min = tooltipLayer.InverseTransformPoint(viewport.TransformPoint(viewport.rect.min));
+                var max = tooltipLayer.InverseTransformPoint(viewport.TransformPoint(viewport.rect.max));
+                Vector2 size = tooltip.sizeDelta;
+                float x = Mathf.Clamp(cursor.x + offset, min.x + inset, max.x - size.x - inset);
+                float y = Mathf.Clamp(cursor.y - offset, min.y + size.y + inset, max.y - inset);
+                tooltip.anchoredPosition = new Vector2(x - tooltipLayer.rect.xMin, y - tooltipLayer.rect.yMax);
+                tooltipLabel.text = label;
+                tooltip.gameObject.SetActive(true);
+            }
+        }
+
         internal static Texture2D Icon() => MakePixelIcon("Яйцо Физза", new[]
         {
             "....ooo....",

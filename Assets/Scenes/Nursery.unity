@@ -421,6 +421,8 @@ MonoBehaviour:
   rackArt: {fileID: 21300000, guid: e838ad9c9b5488b489234b33dc05cf86, type: 3}
   cageArt: {fileID: 21300000, guid: ec3cf99c7c9a6414fa032a7b196425b1, type: 3}
   habitatArt: {fileID: 21300000, guid: 5f95e572a05fd6e4a8d9500341d0af36, type: 3}
+  smallBedArt: {fileID: 21300000, guid: 165ef16ec38f464484bd4a6c13ad5526, type: 3}
+  hammockArt: {fileID: 21300000, guid: 248e1a771d944abe8a87c6836834061b, type: 3}
   bottleArt: {fileID: 21300000, guid: 981d08e6a112df443a3e646599cbf415, type: 3}
   fullBottleArt: {fileID: 21300000, guid: deafa4377ef5703498e19ece20602ffe, type: 3}
   bowlArt: {fileID: 21300000, guid: 02d1e3783f540804da6e03db97d8c2e5, type: 3}

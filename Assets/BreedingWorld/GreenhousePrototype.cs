@@ -78,9 +78,6 @@ namespace BreedingWorld
 
         private void Awake()
         {
-#if UNITY_EDITOR
-            EnableBackgroundPlay();
-#endif
             ui = new NurseryUI();
             starterTemplate = new StarterSpriteTemplate();
             deviceArt = BuildDeviceIcon();
@@ -89,6 +86,7 @@ namespace BreedingWorld
                 sexIcons[i] = BuildSexIcon((CreatureSex)i);
             BuildInterface();
             interfaceCanvas.gameObject.SetActive(laboratory == null);
+            interfaceCanvas.gameObject.AddComponent<RoomOverlay>();
             FitToScreen();
             ClearSelection();
             RefreshPreviewStatus();
@@ -115,9 +113,6 @@ namespace BreedingWorld
 
         private void OnDestroy()
         {
-#if UNITY_EDITOR
-            RestoreBackgroundPlay();
-#endif
             foreach (Texture2D portrait in analysisPortraits.Values)
                 Destroy(portrait);
             DestroyPreviewTextures();

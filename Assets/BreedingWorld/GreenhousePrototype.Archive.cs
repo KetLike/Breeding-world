@@ -59,7 +59,7 @@ namespace BreedingWorld
             archiveScroll.onValueChanged.AddListener(_ => PositionArchivePortrait());
 
             foreach (CreatureArchiveEntry entry in CreatureArchive.Creatures.Where(entry => entry.Species != CreatureSpecies.Fizz)
-                .Concat(FizzNurseryState.Session.StartingFizz))
+                .Concat(FizzNurseryState.Session.DnaArchive))
             {
                 if (entry.Analysis != null)
                     archiveCards.Add(BuildAnalysisCard(content, entry));

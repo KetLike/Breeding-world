@@ -60,6 +60,22 @@ namespace BreedingWorld
             }
         }
 
+        internal int ReadLatest(out Save latest)
+        {
+            latest = null;
+            int latestSlot = -1;
+            for (int slot = 0; slot < SlotCount; slot++)
+            {
+                if (Read(slot, out Save candidate) != SlotStatus.Saved ||
+                    latest != null && candidate.savedAtUtcTicks <= latest.savedAtUtcTicks)
+                    continue;
+
+                latest = candidate;
+                latestSlot = slot;
+            }
+            return latestSlot;
+        }
+
         internal bool Write(int slot, string scene, FizzNurseryState state)
         {
             var saved = new Save

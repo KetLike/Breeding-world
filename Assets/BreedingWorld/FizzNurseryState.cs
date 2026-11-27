@@ -7,7 +7,8 @@ namespace BreedingWorld
 {
     internal sealed partial class FizzNurseryState
     {
-        internal const int CageCount = 4;
+        internal const int StartingCageCount = 4;
+        internal const int MaxCageCount = 8;
         internal const int Capacity = 6;
         internal const int MaxFizzNameLength = 20;
         private const double SupplyCapacity = Capacity * 10 * 60;
@@ -23,11 +24,11 @@ namespace BreedingWorld
         private readonly Dictionary<CreatureArchiveEntry, int> locations = new();
         private readonly Dictionary<CreatureArchiveEntry, FizzCondition> conditions = new();
         // Each resident uses one unit of each available supply per game second.
-        private readonly double[] water = new double[CageCount];
-        private readonly double[] food = new double[CageCount];
-        private readonly int[] population = new int[CageCount];
-        private readonly double[] fedSeconds = new double[CageCount];
-        private readonly double[] hydratedSeconds = new double[CageCount];
+        private readonly double[] water = new double[MaxCageCount];
+        private readonly double[] food = new double[MaxCageCount];
+        private readonly int[] population = new int[MaxCageCount];
+        private readonly double[] fedSeconds = new double[MaxCageCount];
+        private readonly double[] hydratedSeconds = new double[MaxCageCount];
         private readonly double timeOrigin;
         private double simulatedUntil;
 
@@ -57,6 +58,7 @@ namespace BreedingWorld
             if (!populate)
                 return;
 
+            lastDnaAnalysisNumber = StartingFizz.Select(entry => entry.Analysis?.Number ?? 0).DefaultIfEmpty().Max();
             foreach (CreatureArchiveEntry entry in StartingFizz)
             {
                 int cage = entry.Id switch
@@ -71,6 +73,8 @@ namespace BreedingWorld
         }
 
         internal IReadOnlyList<CreatureArchiveEntry> StartingFizz { get; }
+        internal int CageCount { get; private set; } = StartingCageCount;
+        internal bool OwnsCage(int cage) => (uint)cage < (uint)CageCount;
         internal IReadOnlyList<CreatureArchiveEntry> Roster => roster;
         internal int CageOf(CreatureArchiveEntry entry) => locations[entry];
         internal IEnumerable<CreatureArchiveEntry> Residents(int cage) => Roster.Where(entry => CageOf(entry) == cage);
@@ -102,6 +106,9 @@ namespace BreedingWorld
 
         internal void FillWater(int cage)
         {
+            if (!OwnsCage(cage))
+                return;
+
             Synchronize();
             water[cage] = SupplyCapacity;
         }
@@ -185,7 +192,7 @@ namespace BreedingWorld
         internal bool TryMove(CreatureArchiveEntry entry, int destination)
         {
             Synchronize();
-            if (entry == null || (uint)destination >= CageCount || !locations.TryGetValue(entry, out int origin) ||
+            if (entry == null || !OwnsCage(destination) || !locations.TryGetValue(entry, out int origin) ||
                 origin == destination || Count(destination) >= Capacity)
                 return false;
 

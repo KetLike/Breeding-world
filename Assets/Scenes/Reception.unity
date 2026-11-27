@@ -1540,7 +1540,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u041A\u0443\u043F\u0438\u0442\u044C \u043A\u043E\u0440\u043C \u0438 \u043F\u0440\u043E\u0434\u0430\u0442\u044C \u0424\u0438\u0437\u0437\u043E\u0432."
+  m_Text: "Открыть меню компьютера."
 --- !u!222 &1001749293
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -3025,7 +3025,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 1932284081}
         m_TargetAssemblyTypeName: BreedingWorld.FizzShopView, Assembly-CSharp
-        m_MethodName: Open
+        m_MethodName: OpenComputer
         m_Mode: 0
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
@@ -3529,6 +3529,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BreedingWorld.FizzShopView
   inventory: {fileID: 1932284079}
   reception: {fileID: 430815192}
+  shopCardArt: {fileID: 2800000, guid: 461ce4a680034d9486577861fab28d2b, type: 3}
+  vetCardArt: {fileID: 2800000, guid: b4c5203266c743248fde4469879c7c47, type: 3}
+  listingsCardArt: {fileID: 2800000, guid: 4b1235880c6748bf8298dc5eaeefb39f, type: 3}
 --- !u!1 &1944415446
 GameObject:
   m_ObjectHideFlags: 0

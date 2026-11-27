@@ -10,7 +10,7 @@ namespace BreedingWorld
     [DisallowMultipleComponent]
     public sealed class EggIncubatorView : MonoBehaviour
     {
-        private const int SlotCount = FizzNurseryState.EggCapacity;
+        private const int SlotCount = FizzNurseryState.IncubatorSlotCount;
         private const int HoldingCapacity = FizzNurseryState.IncubatorHoldingCapacity;
 
         [SerializeField] private EggInventoryView inventory;
@@ -26,7 +26,7 @@ namespace BreedingWorld
         }
 
         private readonly IncubatorSlot[] slots = new IncubatorSlot[SlotCount];
-        private readonly (Button Button, Text Label)[] destinations = new (Button, Text)[FizzNurseryState.CageCount];
+        private readonly (Button Button, Text Label)[] destinations = new (Button, Text)[FizzNurseryState.MaxCageCount];
         private readonly RawImage[] cagePreviews = new RawImage[HoldingCapacity];
         private readonly Dictionary<CreatureArchiveEntry, Texture2D> heldPortraits = new();
 
@@ -36,6 +36,7 @@ namespace BreedingWorld
         private RectTransform view, main, holding;
         private Text geneCode, holdingCount, holdingTitle, heldName, heldStatus;
         private RawImage heldPortrait;
+        private TraitGrid heldGrades;
         private Button copyCode, returnEgg, previousHeld, nextHeld;
         private int selectedSlot = -1;
         private int heldIndex;
@@ -53,6 +54,7 @@ namespace BreedingWorld
             for (int i = 0; i < cagePreviews.Length; i++)
                 cagePreviews[i] = Portrait(ui, topCage, new Rect(5 + i * 24, 5, 28, 30));
             view.gameObject.SetActive(false);
+            view.gameObject.AddComponent<RoomOverlay>();
             RefreshTopCage();
         }
 
@@ -112,19 +114,24 @@ namespace BreedingWorld
             Action(ui, panel, "incubator.holding.back", new Rect(747, 23, 252, 48), "К инкубатору", Open);
             var portraitFrame = ui.Block(panel, "Физз", new Rect(33, 107, 219, 221), Linen).rectTransform;
             heldPortrait = Portrait(ui, portraitFrame, new Rect(21, 20, 177, 177));
-            heldName = ui.Label(panel, "", new Rect(284, 107, 684, 54), 28, Wood, bold: true);
-            heldStatus = ui.Label(panel, "", new Rect(285, 171, 676, 52), 22, Sage);
+            heldName = ui.Label(panel, "", new Rect(284, 107, 382, 54), 28, Wood, bold: true);
+            heldName.resizeTextForBestFit = true;
+            heldName.resizeTextMinSize = 20;
+            heldName.resizeTextMaxSize = 28;
+            heldStatus = ui.Label(panel, "", new Rect(285, 171, 382, 52), 22, Sage);
             previousHeld = Action(ui, panel, "incubator.holding.prev", new Rect(284, 268, 180, 48), "Предыдущий",
                 () => ChangeHeld(-1));
             nextHeld = Action(ui, panel, "incubator.holding.next", new Rect(478, 268, 180, 48), "Следующий",
                 () => ChangeHeld(1));
+            heldGrades = new TraitGrid(ui, panel, holding, new Rect(698, 141, 94, 72), "incubator.holding.grade");
 
             ui.Block(panel, "Разделитель", new Rect(33, 358, 964, 2), Linen, false);
             ui.Label(panel, "Переселить в питомник", new Rect(33, 377, 956, 48), 24, Wood, bold: true);
             for (int i = 0; i < destinations.Length; i++)
             {
                 int cage = i;
-                Button button = Action(ui, panel, $"incubator.move.{i + 1}", new Rect(33 + i * 245, 444, 226, 98),
+                Button button = Action(ui, panel, $"incubator.move.{i + 1}",
+                    new Rect(33 + i % 4 * 245, 435 + i / 4 * 73, 226, 64),
                     "", () => MoveHeld(cage));
                 destinations[i] = (button, button.GetComponentInChildren<Text>());
             }
@@ -257,11 +264,18 @@ namespace BreedingWorld
             CreatureArchiveEntry pet = count == 0 ? null : state.HeldFizz[heldIndex];
             SetPicture(heldPortrait, pet == null ? null : GetHeldPortrait(pet));
             heldName.text = pet == null ? "Верхняя клетка пока пуста" : $"{pet.Name} · {heldIndex + 1} из {count}";
-            heldStatus.text = pet == null ? "" : "В спячке до переселения";
+            heldStatus.text = pet == null ? "" : pet.IsSterilized
+                ? "В спячке до переселения\nСтерилизован" : "В спячке до переселения";
+            heldGrades.Show(pet?.Genotype);
             previousHeld.interactable = heldIndex > 0;
             nextHeld.interactable = heldIndex < count - 1;
             for (int i = 0; i < destinations.Length; i++)
             {
+                bool owned = state.OwnsCage(i);
+                destinations[i].Button.gameObject.SetActive(owned);
+                if (!owned)
+                    continue;
+
                 int occupied = state.Count(i);
                 destinations[i].Label.text = $"Клетка {i + 1}\n{occupied} / {FizzNurseryState.Capacity}";
                 destinations[i].Button.interactable = pet != null && occupied < FizzNurseryState.Capacity;

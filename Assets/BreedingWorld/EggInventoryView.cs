@@ -70,6 +70,7 @@ namespace BreedingWorld
             tooltipTimer = ui.Label(tooltip, "", new Rect(15, 91, 448, 33), 19, Paper);
             tooltip.gameObject.SetActive(false);
             modal.gameObject.SetActive(false);
+            modal.gameObject.AddComponent<RoomOverlay>();
         }
 
         private void BuildFoodSection(Transform panel)

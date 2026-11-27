@@ -6,9 +6,10 @@ namespace BreedingWorld
     internal sealed partial class FizzNurseryState
     {
         internal const int IncubatorHoldingCapacity = 6;
+        internal const int IncubatorSlotCount = 4;
 
         private readonly List<FizzEgg> storedEggs = new();
-        private readonly FizzEgg[] incubatorSlots = new FizzEgg[EggCapacity];
+        private readonly FizzEgg[] incubatorSlots = new FizzEgg[IncubatorSlotCount];
         private readonly List<CreatureArchiveEntry> heldFizz = new();
 
         internal IReadOnlyList<FizzEgg> StoredEggs => storedEggs;
@@ -18,7 +19,7 @@ namespace BreedingWorld
         internal bool TryStoreEgg(int cage, FizzEgg egg)
         {
             Synchronize();
-            if (egg == null || (uint)cage >= CageCount || !eggs[cage].Remove(egg))
+            if (egg == null || !OwnsCage(cage) || !eggs[cage].Remove(egg))
                 return false;
 
             StoreEgg(egg);
@@ -29,7 +30,7 @@ namespace BreedingWorld
         internal void StoreAllEggs(int cage)
         {
             Synchronize();
-            if ((uint)cage >= CageCount || eggs[cage].Count == 0)
+            if (!OwnsCage(cage) || eggs[cage].Count == 0)
                 return;
 
             foreach (FizzEgg egg in eggs[cage])
@@ -41,7 +42,7 @@ namespace BreedingWorld
         internal bool TryPlaceStoredEgg(int cage, FizzEgg egg)
         {
             Synchronize();
-            if (egg == null || (uint)cage >= CageCount || eggs[cage].Count >= EggCapacity || !storedEggs.Remove(egg))
+            if (egg == null || !OwnsCage(cage) || eggs[cage].Count >= NestCapacity || !storedEggs.Remove(egg))
                 return false;
 
             egg.Resume(simulatedUntil, 1);
@@ -62,7 +63,7 @@ namespace BreedingWorld
         internal bool TryInstallEgg(int slot, FizzEgg egg)
         {
             Synchronize();
-            if (egg == null || (uint)slot >= EggCapacity || incubatorSlots[slot] != null || !storedEggs.Remove(egg))
+            if (egg == null || (uint)slot >= incubatorSlots.Length || incubatorSlots[slot] != null || !storedEggs.Remove(egg))
                 return false;
 
             egg.Resume(simulatedUntil, 2);
@@ -74,7 +75,7 @@ namespace BreedingWorld
         internal bool TryReturnEgg(int slot)
         {
             Synchronize();
-            if ((uint)slot >= EggCapacity || incubatorSlots[slot] is not FizzEgg egg)
+            if ((uint)slot >= incubatorSlots.Length || incubatorSlots[slot] is not FizzEgg egg)
                 return false;
 
             incubatorSlots[slot] = null;
@@ -85,7 +86,7 @@ namespace BreedingWorld
         internal bool TryMoveHeldFizz(CreatureArchiveEntry pet, int cage)
         {
             Synchronize();
-            if ((uint)cage >= CageCount || Count(cage) >= Capacity || !heldFizz.Remove(pet))
+            if (!OwnsCage(cage) || Count(cage) >= Capacity || !heldFizz.Remove(pet))
                 return false;
 
             AddResident(pet, cage);

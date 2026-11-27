@@ -13,6 +13,9 @@ namespace BreedingWorld
     public sealed partial class FizzShopView : MonoBehaviour
     {
         private const int RowHeight = 69;
+        private const int OfferHeight = 91;
+        private const int LargeBedOfferY = 365;
+        private const int HammockOfferY = 470;
         private static readonly Color Chosen = Hex(0xc4d7ad);
 
         private readonly struct SaleItem
@@ -42,11 +45,13 @@ namespace BreedingWorld
         private StarterSpriteTemplate template;
         private NurseryUI ui;
         private Texture2D foodIcon, eggIcon, fizzSpeciesIcon;
-        private RectTransform view, details, eggDetails;
+        private RectTransform view, purchasePage, salePage, details, eggDetails, upgradeTooltip;
         private SmoothScrollRect scroll;
-        private Button buy, fizzTab, eggTab;
+        private Button buy, buyCage, purchaseTab, saleTab, fizzTab, eggTab;
+        private (RectTransform Row, Button Buy, Text Requirement) largeBedOffer, hammockOffer;
         private RawImage preview;
         private Text balance, packs, empty, nameLabel, genesLabel, analysisLabel, eggName, eggTimer;
+        private Text purchaseFeedback, cageCapacity, rackOccupancy, upgradeTooltipLabel;
         private System.Action<FizzEgg> showEggParents;
         private int observedRevision, observedHeldCount, observedEggCount;
         private bool showEggs, bulk;
@@ -60,41 +65,102 @@ namespace BreedingWorld
             foodIcon = BuildFizzFoodIcon();
             eggIcon = Icon();
             fizzSpeciesIcon = BuildFizzSpeciesIcon();
-            view = CanvasView(reception, "Зоомагазин", 20);
-            var panel = Panel(ui, view, "Зоомагазин", new Rect(195, 163, 1146, 712));
+            view = CanvasView(reception, "Компьютер в приёмной", 20);
+            shopPage = Place(view, "Зоомагазин", ViewBounds);
+            var panel = Panel(ui, shopPage, "Зоомагазин", new Rect(195, 163, 1146, 712));
             ui.Label(panel, "Зоомагазин", new Rect(30, 14, 592, 60), 35, Wood, bold: true);
             balance = ui.Label(panel, "", new Rect(658, 17, 275, 53), 23, Wood, TextAnchor.MiddleRight, true);
-            Action(ui, panel, "shop.close", new Rect(959, 21, 149, 48), "Готово", Close);
-            BuildFeedOffer(panel);
-            BuildStockList(panel);
-            BuildInspection(panel);
-            BuildSaleActions(panel);
+            Action(ui, panel, "shop.close", new Rect(959, 21, 149, 48), "К компьютеру", OpenComputer, 19);
+            purchaseTab = Action(ui, panel, "shop.tab.buy", new Rect(30, 86, 177, 45), "Покупка", () => ShowShopPage(false));
+            saleTab = Action(ui, panel, "shop.tab.sell", new Rect(218, 86, 177, 45), "Продажа", () => ShowShopPage(true));
+            shopControls = panel.gameObject.AddComponent<CanvasGroup>();
+            purchasePage = Place(panel, "Покупка", new Rect(0, 0, 1138, 704));
+            salePage = Place(panel, "Продажа", new Rect(0, 0, 1138, 704));
+            BuildPurchasePage();
+            BuildStockList(salePage);
+            BuildInspection(salePage);
+            BuildSaleActions(salePage);
             BuildConfirmation();
+            BuildComputer();
+            BuildVet();
+            ShowComputerPage(ComputerPage.Hub);
             view.gameObject.SetActive(false);
+            view.gameObject.AddComponent<RoomOverlay>();
         }
 
-        private void BuildFeedOffer(Transform panel)
+        private void BuildPurchasePage()
         {
-            var offer = ui.Block(panel, "Покупка корма", new Rect(30, 87, 1078, 92), Linen).rectTransform;
-            ui.Picture(offer, "Пачка корма", new Rect(14, 9, 74, 74), foodIcon);
-            ui.Label(offer, "Корм для Физзов", new Rect(105, 17, 428, 53), 26, Wood, bold: true);
-            packs = ui.Label(offer, "", new Rect(549, 18, 233, 52), 21, Sage, TextAnchor.MiddleRight);
-            buy = Action(ui, offer, "shop.buy.food", new Rect(806, 21, 249, 50),
-                $"Купить · {FizzNurseryState.FoodPrice} монет", BuyFood);
+            cageCapacity = ui.Label(purchasePage, "", new Rect(636, 86, 472, 45), 21, Sage, TextAnchor.MiddleRight);
+            var offer = ui.Block(purchasePage, "Покупка корма", new Rect(30, 155, 1078, OfferHeight), Linen).rectTransform;
+            ui.Picture(offer, "Пачка корма", new Rect(21, 9, 73, 73), foodIcon);
+            ui.Label(offer, "Корм для Физзов", new Rect(118, 0, 415, OfferHeight), 28, Wood, bold: true);
+            packs = ui.Label(offer, "", new Rect(548, 0, 230, OfferHeight), 22, Sage, TextAnchor.MiddleRight);
+            buy = Action(ui, offer, "shop.buy.food", new Rect(806, 19, 249, 52),
+                $"Купить · {CoinAmount(FizzNurseryState.FoodPrice)}", BuyFood);
+
+            var cageOffer = ui.Block(purchasePage, "Покупка клетки", new Rect(30, 260, 1078, OfferHeight), Linen).rectTransform;
+            ui.Label(cageOffer, "Клетка для Физзов", new Rect(24, 0, 493, OfferHeight), 28, Wood, bold: true);
+            rackOccupancy = ui.Label(cageOffer, "", new Rect(520, 0, 258, OfferHeight), 21, Sage, TextAnchor.MiddleRight);
+            buyCage = Action(ui, cageOffer, "shop.buy.cage", new Rect(806, 19, 249, 52),
+                $"Купить · {CoinAmount(FizzNurseryState.CagePrice)}", BuyCage);
+
+            largeBedOffer = BuildCageOffer(FizzCageLevel.LargeBed, "shop.buy.large-bed", "Большая лежанка", LargeBedOfferY,
+                "Увеличивает вместимость каждой клетки Физзов с 2 до 4 яиц.");
+            hammockOffer = BuildCageOffer(FizzCageLevel.Hammock, "shop.buy.hammock", "Подвесной гамак", HammockOfferY,
+                "Добавляет гамак над большой лежанкой. Все клетки Физзов будут вмещать до 6 яиц.");
+            purchaseFeedback = ui.Label(purchasePage, "", new Rect(30, 643, 1078, 45), 22, Sage, bold: true);
+            upgradeTooltip = ui.Block(purchasePage, "Подсказка улучшения", new Rect(30, 0, 690, 68), Sage).rectTransform;
+            upgradeTooltipLabel = ui.Label(upgradeTooltip, "", new Rect(17, 4, 656, 60), 20, Paper);
+            upgradeTooltip.gameObject.SetActive(false);
+        }
+
+        private (RectTransform Row, Button Buy, Text Requirement) BuildCageOffer(FizzCageLevel level, string id,
+            string title, float y, string description)
+        {
+            var background = ui.Block(purchasePage, title, new Rect(30, y, 1078, OfferHeight), Linen);
+            background.raycastTarget = true;
+            var row = background.rectTransform;
+            ui.Label(row, title, new Rect(24, 0, 493, OfferHeight), 28, Wood, bold: true);
+            var requirement = ui.Label(row, "", new Rect(520, 0, 258, OfferHeight), 20, Sage, TextAnchor.MiddleRight);
+            var button = Action(ui, row, id, new Rect(806, 19, 249, 52),
+                $"Купить · {CoinAmount(FizzNurseryState.CageUpgradePrice(level))}", () => BuyCageUpgrade(level, title));
+            row.gameObject.AddComponent<ArchiveCardHover>().Configure(() =>
+            {
+                upgradeTooltipLabel.text = description;
+                upgradeTooltip.anchoredPosition = row.anchoredPosition + new Vector2(0, -row.rect.height - 8);
+                upgradeTooltip.gameObject.SetActive(true);
+            }, HideUpgradeTooltip);
+            return (row, button, requirement);
+        }
+
+        private void HideUpgradeTooltip()
+        {
+            if (upgradeTooltip != null)
+                upgradeTooltip.gameObject.SetActive(false);
+        }
+
+        private void ShowShopPage(bool sale)
+        {
+            HideUpgradeTooltip();
+            EventSystem.current?.SetSelectedGameObject(null);
+            purchasePage.gameObject.SetActive(!sale);
+            salePage.gameObject.SetActive(sale);
+            purchaseTab.image.color = sale ? Wood : Sage;
+            saleTab.image.color = sale ? Sage : Wood;
         }
 
         private void BuildStockList(Transform panel)
         {
-            fizzTab = Action(ui, panel, "shop.tab.fizz", new Rect(30, 193, 164, 41), "Существа", () => SwitchTab(false));
-            eggTab = Action(ui, panel, "shop.tab.eggs", new Rect(205, 193, 151, 41), "Яйца", () => SwitchTab(true));
+            fizzTab = Action(ui, panel, "shop.tab.fizz", new Rect(30, 143, 164, 41), "Существа", () => SwitchTab(false));
+            eggTab = Action(ui, panel, "shop.tab.eggs", new Rect(205, 143, 151, 41), "Яйца", () => SwitchTab(true));
             scroll = BuildScroll(ui, panel, "Список для продажи", "shop.stock.scrollbar",
-                new Rect(30, 241, 302, 389), RowHeight);
+                new Rect(30, 193, 302, 437), RowHeight);
             unitPrice = ui.Label(panel, "", new Rect(30, 639, 330, 43), 19, Sage);
         }
 
         private void BuildInspection(Transform panel)
         {
-            var card = ui.Block(panel, "Генотип", new Rect(381, 207, 727, 423), Linen).rectTransform;
+            var card = ui.Block(panel, "Генотип", new Rect(381, 193, 727, 437), Linen).rectTransform;
             empty = ui.Label(card, "Выберите Физза, чтобы посмотреть генотип.", new Rect(30, 132, 667, 86), 24, Wood,
                 TextAnchor.MiddleCenter);
             details = Place(card, "Данные Физза", new Rect(0, 0, 727, 423));
@@ -134,9 +200,11 @@ namespace BreedingWorld
             confirmation.gameObject.SetActive(false);
             SetShopInput(true);
             feedback.text = "";
-            EventSystem.current?.SetSelectedGameObject(null);
+            purchaseFeedback.text = "";
+            ShowComputerPage(ComputerPage.Shop);
             inventory.SetAvailable(false);
             view.gameObject.SetActive(true);
+            ShowShopPage(false);
             RefreshRows();
             RefreshBalance();
             scroll.ScrollToTop();
@@ -151,16 +219,24 @@ namespace BreedingWorld
             {
                 nextRefresh = Time.unscaledTime + .25f;
                 state.Synchronize();
-                if (observedRevision != state.HabitatRevision || observedHeldCount != state.HeldFizz.Count ||
-                    observedEggCount != state.StoredEggs.Count)
+                if (computerPage == ComputerPage.Shop &&
+                    (observedRevision != state.HabitatRevision || observedHeldCount != state.HeldFizz.Count ||
+                        observedEggCount != state.StoredEggs.Count))
                     RefreshRows();
+                else if (computerPage == ComputerPage.Vet &&
+                    (observedRevision != state.HabitatRevision || observedHeldCount != state.HeldFizz.Count))
+                    RefreshVetList();
             }
 
             if (!GameMenu.UseGameplayEscape())
                 return;
 
-            if (pendingSale != null)
+            if (computerPage == ComputerPage.Shop && pendingSale != null)
                 CancelSale();
+            else if (computerPage == ComputerPage.Vet && pendingVetOrder.HasValue)
+                CancelVetOrder();
+            else if (computerPage != ComputerPage.Hub)
+                OpenComputer();
             else
                 Close();
         }
@@ -177,7 +253,25 @@ namespace BreedingWorld
             if (!state.TryBuyFood())
                 return;
 
-            feedback.text = "Пачка корма добавлена в инвентарь";
+            purchaseFeedback.text = "Пачка корма добавлена в инвентарь";
+            RefreshBalance();
+        }
+
+        private void BuyCageUpgrade(FizzCageLevel level, string title)
+        {
+            if (!state.TryBuyCageUpgrade(level))
+                return;
+
+            purchaseFeedback.text = $"«{title}» установлено во всех клетках Физзов";
+            RefreshBalance();
+        }
+
+        private void BuyCage()
+        {
+            if (!state.TryBuyCage())
+                return;
+
+            purchaseFeedback.text = $"Клетка {state.CageCount} установлена на стеллаже в питомнике";
             RefreshBalance();
         }
 
@@ -211,6 +305,22 @@ namespace BreedingWorld
             balance.text = $"Баланс · {CoinAmount(state.Coins)}";
             packs.text = $"Пачек в запасе · {state.FoodPacks}";
             buy.interactable = state.Coins >= FizzNurseryState.FoodPrice;
+            bool rackFull = state.CageCount >= FizzNurseryState.MaxCageCount;
+            rackOccupancy.text = rackFull ? "Стеллаж заполнен" : $"На стеллаже · {state.CageCount} / {FizzNurseryState.MaxCageCount}";
+            buyCage.interactable = !rackFull && state.Coins >= FizzNurseryState.CagePrice;
+            cageCapacity.text = $"Мест для яиц в клетке · {state.NestCapacity}";
+            RefreshCageOffer(largeBedOffer, FizzCageLevel.LargeBed);
+            RefreshCageOffer(hammockOffer, FizzCageLevel.Hammock);
+            hammockOffer.Row.anchoredPosition = new Vector2(30,
+                largeBedOffer.Row.gameObject.activeSelf ? -HammockOfferY : -LargeBedOfferY);
+        }
+
+        private void RefreshCageOffer((RectTransform Row, Button Buy, Text Requirement) offer, FizzCageLevel level)
+        {
+            bool available = state.IsNextCageUpgrade(level);
+            offer.Row.gameObject.SetActive((int)state.CageLevel < (int)level);
+            offer.Buy.interactable = available && state.Coins >= FizzNurseryState.CageUpgradePrice(level);
+            offer.Requirement.text = available ? "" : "Сначала большая лежанка";
         }
 
         private void RefreshRows()
@@ -255,7 +365,8 @@ namespace BreedingWorld
                 SetItemPicture(row.Icon, item);
             }
 
-            scroll.content.sizeDelta = new Vector2(302, Mathf.Max(389, 5 + stock.Length * RowHeight));
+            Vector2 viewport = scroll.viewport.rect.size;
+            scroll.content.sizeDelta = new Vector2(viewport.x, Mathf.Max(viewport.y, 5 + stock.Length * RowHeight));
             HighlightRows();
             RefreshInspection();
         }
@@ -302,9 +413,12 @@ namespace BreedingWorld
                 CreatureSex.Hermaphrodite => "Гермафродит",
                 _ => "Бесполый"
             };
-            genesLabel.text = $"Вид · {genes.Species}      Пол · {sex}\nРазмер · {genes.SizeLabel}\n" +
-                $"Шерсть · {StarterPalette.DescribeColor(genes.Palette.Fur)}\n" +
-                $"Радужка · {StarterPalette.DescribeColor(genes.Palette.Iris)}";
+            string appearance = pet.Analysis != null
+                ? $"Размер · {genes.SizeLabel}\n" +
+                    $"Шерсть · {StarterPalette.DescribeColor(genes.Palette.Fur)}\n" +
+                    $"Радужка · {StarterPalette.DescribeColor(genes.Palette.Iris)}"
+                : "Размер · ???\nШерсть · ???\nРадужка · ???";
+            genesLabel.text = $"Вид · {genes.Species}      Пол · {sex}\n{appearance}";
             analysisLabel.text = pet.Analysis == null ? "Сохранённого анализа ДНК пока нет"
                 : $"Анализ ДНК · {pet.Analysis.Code}";
             for (int i = 0; i < InspectorTraits.Length; i++)
@@ -314,7 +428,7 @@ namespace BreedingWorld
         private string Location(CreatureArchiveEntry pet) => state.SaleLocation(pet) switch
         {
             < 0 => "Без клетки",
-            FizzNurseryState.CageCount => "Клетка инкубатора",
+            FizzNurseryState.MaxCageCount => "Клетка инкубатора",
             int cage => $"Клетка {cage + 1}"
         };
 

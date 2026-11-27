@@ -37,13 +37,17 @@ namespace BreedingWorld
         {
             instance = null;
             gameplayEscapeFrame = -1;
+            openRoomOverlays.Clear();
         }
+
+        internal static bool AllowsGameplayInput =>
+            instance == null || instance.page == Page.Gameplay && !instance.switchingScene;
 
         internal static bool UseGameplayEscape()
         {
             if (Keyboard.current?.escapeKey.wasPressedThisFrame != true ||
                 gameplayEscapeFrame == Time.frameCount ||
-                instance != null && (instance.page != Page.Gameplay || instance.switchingScene))
+                !AllowsGameplayInput)
                 return false;
 
             gameplayEscapeFrame = Time.frameCount;
@@ -181,6 +185,19 @@ namespace BreedingWorld
             EnterGame(selectedSlot, GameSaveStore.FirstRoom, fresh);
         }
 
+        private void ContinueLatest()
+        {
+            int slot = saves.ReadLatest(out GameSaveStore.Save saved);
+            if (slot < 0)
+            {
+                Show(Page.Title);
+                SetNotice("Сохранение недоступно.", error: true);
+                return;
+            }
+
+            LoadSave(slot, saved);
+        }
+
         private void LoadSlot(int slot)
         {
             if (saves.Read(slot, out GameSaveStore.Save saved) != GameSaveStore.SlotStatus.Saved)
@@ -190,6 +207,11 @@ namespace BreedingWorld
                 return;
             }
 
+            LoadSave(slot, saved);
+        }
+
+        private void LoadSave(int slot, GameSaveStore.Save saved)
+        {
             FizzNurseryState loaded;
             try
             {

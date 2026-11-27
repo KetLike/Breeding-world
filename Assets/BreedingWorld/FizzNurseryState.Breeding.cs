@@ -10,14 +10,21 @@ namespace BreedingWorld
         private const double BreedingCheckInterval = 60;
         private const double BreedingCooldown = 10 * 60;
         internal const double IncubationDuration = 10 * 60;
-        internal const int EggCapacity = 4;
+        internal const int MaxNestCapacity = 6;
+        private const int MaxClutchSize = 4;
 
-        private readonly List<FizzEgg>[] eggs = Enumerable.Range(0, CageCount)
+        private readonly List<FizzEgg>[] eggs = Enumerable.Range(0, MaxCageCount)
             .Select(_ => new List<FizzEgg>()).ToArray();
         private double nextBreedingCheck = BreedingCheckInterval;
         private int newbornNumber;
 
         internal int HabitatRevision { get; private set; }
+        internal int NestCapacity => CageLevel switch
+        {
+            FizzCageLevel.Hammock => MaxNestCapacity,
+            FizzCageLevel.LargeBed => 4,
+            _ => 2
+        };
         internal IReadOnlyList<FizzEgg> EggsIn(int cage) => eggs[cage];
         internal double SecondsUntil(double gameTime) => Math.Max(0, gameTime - simulatedUntil);
 
@@ -25,12 +32,12 @@ namespace BreedingWorld
         {
             for (int cage = 0; cage < CageCount; cage++)
             {
-                int freeSpots = EggCapacity - eggs[cage].Count;
-                if (Count(cage) < 2 || freeSpots == 0)
+                int freeSpots = NestCapacity - eggs[cage].Count;
+                if (Count(cage) < 2 || freeSpots <= 0)
                     continue;
 
                 var ready = Residents(cage)
-                    .Where(entry => ReadyToBreed(conditions[entry]))
+                    .Where(entry => !entry.IsSterilized && ReadyToBreed(conditions[entry]))
                     .OrderByDescending(entry => conditions[entry].Happiness)
                     .ThenBy(_ => Random.value)
                     .ToArray();
@@ -49,7 +56,7 @@ namespace BreedingWorld
                 if (chance < 1 && Random.value >= chance)
                     continue;
 
-                int count = Random.Range(1, freeSpots + 1);
+                int count = Random.Range(1, Math.Min(freeSpots, MaxClutchSize) + 1);
                 foreach (var offspring in CreatureOffspring.Inherit(first.Genotype, second.Genotype, count))
                     eggs[cage].Add(new FizzEgg(offspring, first, second, simulatedUntil + IncubationDuration));
                 firstCondition.LastClutchSize = secondCondition.LastClutchSize = count;
@@ -64,12 +71,13 @@ namespace BreedingWorld
         private double NextNaturalHatch()
         {
             // Ready eggs wait for a vacancy if the nursery is full.
-            if (population.All(count => count >= Capacity))
+            if (population.Take(CageCount).All(count => count >= Capacity))
                 return double.PositiveInfinity;
 
             double next = double.PositiveInfinity;
-            foreach (List<FizzEgg> nest in eggs)
+            for (int cage = 0; cage < CageCount; cage++)
             {
+                List<FizzEgg> nest = eggs[cage];
                 if (nest.Count > 0)
                     next = Math.Min(next, nest[0].HatchesAt);
             }

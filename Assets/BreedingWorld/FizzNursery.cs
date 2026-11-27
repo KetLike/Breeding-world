@@ -3,6 +3,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using static BreedingWorld.NurseryUI;
@@ -12,8 +13,9 @@ namespace BreedingWorld
     [DisallowMultipleComponent]
     public sealed partial class FizzNursery : MonoBehaviour
     {
-        private const int CageCount = FizzNurseryState.CageCount;
+        private const int RackCapacity = FizzNurseryState.MaxCageCount;
         private const int Capacity = FizzNurseryState.Capacity;
+        private static readonly float[] ShelfTops = { 50, 197, 332, 462 };
         private static readonly Rect ViewBounds = new(0, 0, 1536, 1024);
         private static readonly Color Paper = Hex(0xfff0d6);
         private static readonly Color Wood = Hex(0x4f3a28);
@@ -23,11 +25,13 @@ namespace BreedingWorld
         private static readonly Color Shadow = new Color32(100, 57, 29, 109);
 
         [SerializeField] private Sprite roomArt, doorArt, rackArt, cageArt, habitatArt;
+        [SerializeField] private Sprite smallBedArt, hammockArt;
         [SerializeField] private Sprite bottleArt, fullBottleArt, bowlArt, fullBowlArt, shadowArt;
 
         private readonly Dictionary<CreatureArchiveEntry, Texture2D> portraits = new();
-        private readonly Text[] cageLabels = new Text[CageCount];
-        private readonly RawImage[,] miniatures = new RawImage[CageCount, Capacity];
+        private readonly GameObject[] cageHotspots = new GameObject[RackCapacity];
+        private readonly Text[] cageLabels = new Text[RackCapacity];
+        private readonly RawImage[,] miniatures = new RawImage[RackCapacity, Capacity];
         private readonly ResidentView[] residents = new ResidentView[Capacity];
 
         private NurseryUI ui;
@@ -36,7 +40,7 @@ namespace BreedingWorld
         private EggInventoryView inventory;
         private RectTransform room, habitat, feedNotice;
         private Text habitatTitle, habitatEmpty, waterStatus, foodStatus, feedNoticeLabel;
-        private Image bottle, bowl;
+        private Image bottle, bowl, habitatBackground;
         private int activeCage = -1;
         private float feedNoticeUntil;
 
@@ -65,6 +69,7 @@ namespace BreedingWorld
             BuildEggDetails();
             inventory = canvas.gameObject.AddComponent<EggInventoryView>();
             habitat.gameObject.SetActive(false);
+            habitat.gameObject.AddComponent<RoomOverlay>();
             RefreshRoom();
         }
 
@@ -78,6 +83,13 @@ namespace BreedingWorld
             if (feedNotice.gameObject.activeSelf && Time.unscaledTime >= feedNoticeUntil)
                 feedNotice.gameObject.SetActive(false);
             AnimatePetting();
+
+            if (careDetails.gameObject.activeSelf && GameMenu.AllowsGameplayInput &&
+                Mouse.current?.rightButton.wasPressedThisFrame == true)
+            {
+                CloseCareDetails();
+                return;
+            }
 
             if (inventory.BlocksEscapeThisFrame || !GameMenu.UseGameplayEscape())
                 return;
@@ -124,11 +136,12 @@ namespace BreedingWorld
             var tips = Place(room, "Подсказки", ViewBounds);
             BindHotspot(door, tips, "Приёмная", "Вернуться в приёмную.", new Vector2(234, 163),
                 () => SceneManager.LoadScene("Reception"));
-            for (int i = 0; i < CageCount; i++)
+            for (int i = 0; i < RackCapacity; i++)
             {
                 int cageIndex = i;
-                Vector2 position = new(118 + i % 2 * 419, 50 + i / 2 * 147);
+                Vector2 position = new(118 + i % 2 * 419, ShelfTops[i / 2]);
                 var cage = SpriteImage(rack, $"nursery.cage.{i + 1}", new Rect(position, new Vector2(348, 123)), cageArt);
+                cageHotspots[i] = cage.gameObject;
                 for (int j = 0; j < Capacity; j++)
                     miniatures[i, j] = Portrait(cage.transform, new Rect(76 + j * 40, 48, 46, 46));
 
@@ -145,7 +158,7 @@ namespace BreedingWorld
 
         private void BuildHabitat()
         {
-            SpriteImage(habitat, "Подстилка и мягкий уголок", ViewBounds, habitatArt);
+            habitatBackground = SpriteImage(habitat, "Подстилка и мягкий уголок", ViewBounds, habitatArt);
             ActionButton(habitat, "nursery.back", new Rect(48, 105, 214, 54), "К стеллажу", CloseHabitat);
             var header = ui.Block(habitat, "Текущая клетка", new Rect(575, 105, 386, 54), Paper).rectTransform;
             ActionButton(header, "nursery.cage.prev", new Rect(6, 6, 47, 42), "←", () => SwitchCage(-1));
@@ -183,6 +196,7 @@ namespace BreedingWorld
             {
                 FeedResult.Filled => $"Кормушка наполнена · Пачек осталось {state.FoodPacks}",
                 FeedResult.EmptyInventory => "Корм закончился · Магазин в приёмной",
+                FeedResult.Unavailable => "Клетка ещё не куплена",
                 _ => "Кормушка уже полна"
             };
             feedNoticeUntil = Time.unscaledTime + 4;
@@ -199,6 +213,9 @@ namespace BreedingWorld
 
         private void OpenHabitat(int cage)
         {
+            if (!state.OwnsCage(cage))
+                return;
+
             activeCage = cage;
             feedNotice.gameObject.SetActive(false);
             EventSystem.current?.SetSelectedGameObject(null);
@@ -207,7 +224,8 @@ namespace BreedingWorld
             RefreshHabitat();
         }
 
-        private void SwitchCage(int direction) => OpenHabitat((activeCage + direction + CageCount) % CageCount);
+        private void SwitchCage(int direction) =>
+            OpenHabitat((activeCage + direction + state.CageCount) % state.CageCount);
 
         private void CloseHabitat()
         {
@@ -220,8 +238,14 @@ namespace BreedingWorld
 
         private void RefreshRoom()
         {
-            for (int i = 0; i < CageCount; i++)
+            for (int i = 0; i < RackCapacity; i++)
             {
+                bool owned = state.OwnsCage(i);
+                cageHotspots[i].SetActive(owned);
+                cageLabels[i].transform.parent.gameObject.SetActive(owned);
+                if (!owned)
+                    continue;
+
                 var pets = state.Residents(i).ToArray();
                 cageLabels[i].text = $"{CageName(i)}   ·   {pets.Length} / {Capacity}";
                 for (int j = 0; j < Capacity; j++)

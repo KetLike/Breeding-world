@@ -11,7 +11,8 @@ namespace BreedingWorld
         internal readonly CreatureSpecies Species;
         internal readonly StarterEye Eye;
         internal readonly StarterMouth Mouth;
-        internal readonly DnaAnalysis Analysis;
+        internal DnaAnalysis Analysis { get; private set; }
+        internal bool IsSterilized { get; private set; }
         internal readonly CreatureGenotype Genotype;
         internal StarterPalette PortraitPalette => Genotype.Palette;
 
@@ -31,15 +32,19 @@ namespace BreedingWorld
         }
 
         internal void Rename(string name) => Name = name;
+        internal void Analyze(int number) => Analysis = new DnaAnalysis(number, Genotype);
+        internal void Sterilize() => IsSterilized = true;
     }
 
     internal sealed class DnaAnalysis
     {
         internal readonly string Code;
+        internal readonly int Number;
         internal readonly CreatureGenotype Genotype;
 
         internal DnaAnalysis(int number, CreatureGenotype genotype)
         {
+            Number = number;
             Code = $"ДНК-{number:D3}";
             Genotype = genotype;
         }

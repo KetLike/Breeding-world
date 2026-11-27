@@ -13,7 +13,7 @@ namespace BreedingWorld
         private static readonly Color Selection = Hex(0xc4d7ad);
         private readonly (Button Button, RawImage Portrait, Text Name)[] residentRows =
             new (Button, RawImage, Text)[Capacity];
-        private readonly (Button Button, Text Label)[] destinations = new (Button, Text)[CageCount];
+        private readonly (Button Button, Text Label)[] destinations = new (Button, Text)[RackCapacity];
         private readonly List<(Button Button, RawImage Portrait, Text Name, Text Origin)> incomingRows = new();
         private CreatureArchiveEntry[] displayedResidents;
         private CreatureArchiveEntry selectedResident;
@@ -53,12 +53,12 @@ namespace BreedingWorld
             }
 
             ui.Label(panel, "Переместить в", new Rect(30, 460, 455, 40), 22, Wood, bold: true);
-            for (int i = 0; i < CageCount; i++)
+            for (int i = 0; i < destinations.Length; i++)
             {
                 int cage = i;
-                Button button = ui.Button(panel, $"nursery.move.{i + 1}", new Rect(30, 506, 147, 70), Sage,
+                Button button = ui.Button(panel, $"nursery.move.{i + 1}", new Rect(30, 503, 110, 45), Sage,
                     () => MoveCreature(selectedResident, cage));
-                Text label = ui.Label(button.transform, "", new Rect(4, 0, 139, 70), 20, Paper,
+                Text label = ui.Label(button.transform, "", new Rect(4, 0, 102, 45), 18, Paper,
                     TextAnchor.MiddleCenter, true);
                 destinations[i] = (button, label);
             }
@@ -141,15 +141,17 @@ namespace BreedingWorld
             }
 
             int visible = 0;
-            for (int i = 0; i < CageCount; i++)
+            for (int i = 0; i < destinations.Length; i++)
             {
                 var destination = destinations[i];
-                destination.Button.gameObject.SetActive(i != activeCage);
-                if (i == activeCage)
+                bool available = state.OwnsCage(i) && i != activeCage;
+                destination.Button.gameObject.SetActive(available);
+                if (!available)
                     continue;
 
                 int occupied = state.Count(i);
-                destination.Button.image.rectTransform.anchoredPosition = new Vector2(30 + visible * 158, -506);
+                destination.Button.image.rectTransform.anchoredPosition =
+                    new Vector2(30 + visible % 4 * 119, -(503 + visible / 4 * 51));
                 destination.Label.text = $"{CageName(i)}\n{occupied} / {Capacity}";
                 destination.Button.interactable = selectedResident != null && occupied < Capacity;
                 visible++;

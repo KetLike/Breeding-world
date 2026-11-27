@@ -18,8 +18,7 @@ namespace BreedingWorld
 
         private void BuildSaleActions(RectTransform panel)
         {
-            shopControls = panel.gameObject.AddComponent<CanvasGroup>();
-            feedback = ui.Label(panel, "", new Rect(381, 178, 727, 29), 18, Sage, bold: true);
+            feedback = ui.Label(panel, "", new Rect(381, 145, 727, 36), 18, Sage, bold: true);
             bulkButton = Action(ui, panel, "shop.bulk", new Rect(381, 639, 248, 48), "Массовая продажа", ToggleBulk);
             bulkLabel = bulkButton.GetComponentInChildren<Text>();
             selectedCount = ui.Label(panel, "", new Rect(644, 639, 203, 48), 20, Sage, TextAnchor.MiddleCenter);
@@ -29,7 +28,7 @@ namespace BreedingWorld
 
         private void BuildConfirmation()
         {
-            confirmation = Place(view, "Подтверждение продажи", ViewBounds);
+            confirmation = Place(shopPage, "Подтверждение продажи", ViewBounds);
             var panel = Panel(ui, confirmation, "Проверка продажи", new Rect(392, 216, 752, 592));
             ui.Label(panel, "Подтверждение продажи", new Rect(28, 18, 688, 56), 31, Wood, bold: true);
             saleSummary = ui.Label(panel, "", new Rect(28, 77, 686, 42), 20, Sage);

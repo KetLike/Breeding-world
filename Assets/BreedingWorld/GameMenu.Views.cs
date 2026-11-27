@@ -14,11 +14,13 @@ namespace BreedingWorld
         private static readonly Vector2 DesignSize = new(1200, 740);
         private static readonly Color Backdrop = new Color32(5, 11, 19, 205);
         private static readonly CultureInfo Russian = CultureInfo.GetCultureInfo("ru-RU");
+        private static readonly HashSet<RoomOverlay> openRoomOverlays = new();
         private readonly List<Button> controls = new();
         private NurseryUI ui;
         private RectTransform canvasRoot, pageRoot;
         private Texture2D titleArtwork, titleShade;
         private Text notice;
+        private Button launcher;
 
         private void BuildCanvas()
         {
@@ -66,6 +68,7 @@ namespace BreedingWorld
             }
             controls.Clear();
             notice = null;
+            launcher = null;
             page = next;
             pageRoot = Place(canvasRoot, next.ToString(), default);
             Stretch(pageRoot);
@@ -115,27 +118,50 @@ namespace BreedingWorld
 
         private void BuildLauncher()
         {
-            Button button = AddButton(pageRoot, "Меню", new Rect(0, 0, 110, 40), OpenPause, Recess, 17);
-            RectTransform rect = button.image.rectTransform;
+            launcher = AddButton(pageRoot, "Меню", new Rect(0, 0, 110, 40), OpenPause, Recess, 17);
+            RectTransform rect = launcher.image.rectTransform;
             rect.anchorMin = rect.anchorMax = Vector2.one;
             rect.pivot = Vector2.one;
             rect.anchoredPosition = new Vector2(-24, -22);
-            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            launcher.navigation = new Navigation { mode = Navigation.Mode.None };
+            RefreshLauncher();
+        }
+
+        internal static void SetRoomOverlayOpen(RoomOverlay overlay, bool open)
+        {
+            if (open)
+                openRoomOverlays.Add(overlay);
+            else
+                openRoomOverlays.Remove(overlay);
+
+            if (instance != null)
+                instance.RefreshLauncher();
+        }
+
+        private void RefreshLauncher()
+        {
+            if (launcher != null)
+                launcher.gameObject.SetActive(openRoomOverlays.Count == 0);
         }
 
         private Button BuildTitle(Transform root)
         {
-            var title = Place(root, "Стартовый экран", new Rect(112, 101, 500, 544));
+            var title = Place(root, "Стартовый экран", new Rect(112, 101, 500, 580));
             ui.Block(title, "Акцент", new Rect(2, 0, 54, 4), Mint, false);
             ui.Label(title, "Breeding", new Rect(0, 20, 490, 79), 77, Cream, bold: true)
                 .verticalOverflow = VerticalWrapMode.Overflow;
             ui.Label(title, "World", new Rect(0, 93, 490, 82), 77, Mint, bold: true)
                 .verticalOverflow = VerticalWrapMode.Overflow;
-            Button start = AddButton(title, "Новая игра", new Rect(2, 218, 314, 54), () => Show(Page.NewSlots), Selected);
-            AddButton(title, "Загрузить игру", new Rect(2, 283, 314, 54), () => Show(Page.LoadSlots), Recess);
-            AddButton(title, "Настройки", new Rect(2, 348, 314, 54), () => { }, Recess);
-            AddButton(title, "Выход из игры", new Rect(2, 413, 314, 54), Quit, Recess);
-            return start;
+            bool canContinue = saves.ReadLatest(out _) >= 0;
+            Button resume = AddButton(title, "Продолжить", new Rect(2, 218, 314, 54), ContinueLatest, Selected);
+            resume.interactable = canContinue;
+            Button start = AddButton(title, "Новая игра", new Rect(2, 283, 314, 54),
+                () => Show(Page.NewSlots), canContinue ? Recess : Selected);
+            AddButton(title, "Загрузить игру", new Rect(2, 348, 314, 54), () => Show(Page.LoadSlots), Recess);
+            AddButton(title, "Настройки", new Rect(2, 413, 314, 54), () => { }, Recess);
+            AddButton(title, "Выход из игры", new Rect(2, 478, 314, 54), Quit, Recess);
+            notice = ui.Label(title, "", new Rect(2, 540, 490, 38), 17, Mint);
+            return canContinue ? resume : start;
         }
 
         private Button BuildPause(Transform root)

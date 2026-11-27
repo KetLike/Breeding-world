@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -49,11 +50,12 @@ namespace BreedingWorld
             }
         }
 
-        private RectTransform careDetails, careHeader, careRename, careGradeTooltip;
+        private RectTransform careDetails, careHeader, careRename;
         private RawImage carePortrait;
-        private Text careName, careState, careBreeding, pettingHeart, pettingFeedback, careGradeTooltipLabel;
-        private readonly Text[] careGrades = new Text[InspectorTraits.Length];
+        private Text careName, careState, careBreeding, pettingHeart, pettingFeedback;
+        private EggUi.TraitGrid careGrades;
         private InputField careNameInput;
+        private Button previousCare, nextCare;
         private CreatureArchiveEntry inspectedFizz;
         private Meter[] detailMeters;
         private float nextCareRefresh;
@@ -92,10 +94,24 @@ namespace BreedingWorld
         private void BuildCareDetails()
         {
             careDetails = CreateView(habitat.parent, "Карточка Физза");
-            ui.Block(careDetails, "Затемнение", ViewBounds, new Color(.12f, .10f, .07f, .68f), false)
-                .raycastTarget = true;
-            var border = ui.Block(careDetails, "Рамка", new Rect(328, 210, 880, 604), Wood).rectTransform;
-            var panel = ui.Block(border, "Состояние Физза", new Rect(4, 4, 872, 596), Paper).rectTransform;
+            careDetails.anchorMin = Vector2.zero;
+            careDetails.anchorMax = Vector2.one;
+            careDetails.offsetMin = careDetails.offsetMax = Vector2.zero;
+
+            var backdrop = ui.Block(careDetails, "nursery.care.dismiss", ViewBounds,
+                new Color(.12f, .10f, .07f, .68f), false);
+            backdrop.raycastTarget = true;
+            backdrop.rectTransform.anchorMin = Vector2.zero;
+            backdrop.rectTransform.anchorMax = Vector2.one;
+            backdrop.rectTransform.offsetMin = backdrop.rectTransform.offsetMax = Vector2.zero;
+            var dismiss = backdrop.gameObject.AddComponent<Button>();
+            dismiss.navigation = new Navigation { mode = Navigation.Mode.None };
+            dismiss.onClick.AddListener(CloseCareDetails);
+
+            var layout = CreateView(careDetails, "Макет карточки");
+            var border = ui.Block(layout, "Рамка", new Rect(328, 210, 880, 604), Wood);
+            border.raycastTarget = true;
+            var panel = ui.Block(border.transform, "Состояние Физза", new Rect(4, 4, 872, 596), Paper).rectTransform;
             BuildCareHeader(panel);
             ui.Block(panel, "Разделитель", new Rect(30, 82, 812, 2), Linen, false);
 
@@ -105,7 +121,7 @@ namespace BreedingWorld
             pettingHeart.enabled = false;
             ActionButton(panel, "nursery.pet", new Rect(30, 356, 336, 52), "Погладить", PetInspectedFizz);
             pettingFeedback = ui.Label(panel, "", new Rect(30, 411, 336, 29), 19, Sage, TextAnchor.MiddleCenter, true);
-            BuildCareGrades(panel);
+            careGrades = new EggUi.TraitGrid(ui, panel, careDetails, new Rect(30, 443, 106, 58), "nursery.care.grade");
 
             detailMeters = new Meter[Needs.Length];
             for (int i = 0; i < Needs.Length; i++)
@@ -118,55 +134,9 @@ namespace BreedingWorld
             ui.Label(panel, "Полная шкала — потребность удовлетворена.", new Rect(395, 324, 447, 31), 18, Sage);
             careState = ui.Label(panel, "", new Rect(395, 367, 447, 44), 22, Wood, bold: true);
             careBreeding = ui.Label(panel, "", new Rect(395, 425, 447, 96), 20, Sage);
+            previousCare = ActionButton(panel, "nursery.care.prev", new Rect(738, 522, 48, 44), "←", () => BrowseCare(-1));
+            nextCare = ActionButton(panel, "nursery.care.next", new Rect(794, 522, 48, 44), "→", () => BrowseCare(1));
             careDetails.gameObject.SetActive(false);
-        }
-
-        private void BuildCareGrades(Transform panel)
-        {
-            careGradeTooltip = ui.Block(careDetails, "Подсказка характеристики", new Rect(0, 0, 212, 42), Sage)
-                .rectTransform;
-            careGradeTooltipLabel = ui.Label(careGradeTooltip, "", new Rect(12, 0, 188, 42), 20, Paper,
-                TextAnchor.MiddleCenter, true);
-            careGradeTooltip.gameObject.SetActive(false);
-
-            const int columns = 3;
-            const int tileWidth = 106;
-            const int tileHeight = 58;
-            for (int i = 0; i < careGrades.Length; i++)
-            {
-                string label = InspectorTraits[i].Label;
-                var tile = ui.Block(panel, $"nursery.care.grade.{i + 1}",
-                    new Rect(30 + i % columns * (tileWidth + 9), 443 + i / columns * (tileHeight + 7),
-                        tileWidth, tileHeight), Linen);
-                tile.raycastTarget = true;
-                careGrades[i] = ui.Label(tile.transform, "", new Rect(0, 0, tileWidth, tileHeight), 30, Wood,
-                    TextAnchor.MiddleCenter, true);
-                tile.gameObject.AddComponent<ArchiveCardHover>().Configure(
-                    pointer => ShowCareGradeTooltip(label, pointer), HideCareGradeTooltip);
-            }
-        }
-
-        private void ShowCareGradeTooltip(string label, PointerEventData pointer)
-        {
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(careDetails, pointer.position,
-                pointer.enterEventCamera, out Vector2 cursor))
-                return;
-
-            const float inset = 8;
-            const float offset = 16;
-            Rect view = ((RectTransform)careDetails.parent).rect;
-            Vector2 size = careGradeTooltip.sizeDelta;
-            float x = Mathf.Clamp(cursor.x + offset, view.xMin + inset, view.xMax - size.x - inset);
-            float y = Mathf.Clamp(cursor.y - offset, view.yMin + size.y + inset, view.yMax - inset);
-            careGradeTooltip.anchoredPosition = new Vector2(x - careDetails.rect.xMin, y - careDetails.rect.yMax);
-            careGradeTooltipLabel.text = label;
-            careGradeTooltip.gameObject.SetActive(true);
-        }
-
-        private void HideCareGradeTooltip()
-        {
-            if (careGradeTooltip != null)
-                careGradeTooltip.gameObject.SetActive(false);
         }
 
         private void BuildCareHeader(Transform panel)
@@ -250,10 +220,13 @@ namespace BreedingWorld
 
         private void OpenCareDetails(CreatureArchiveEntry entry)
         {
+            if (careRename.gameObject.activeSelf)
+                CloseCareRename();
+
+            careGrades.HideTooltip();
             inspectedFizz = entry;
             careName.text = entry.Name;
-            for (int i = 0; i < InspectorTraits.Length; i++)
-                EggUi.ShowTraitGrade(careGrades[i], entry.Genotype, InspectorTraits[i].Trait);
+            careGrades.Show(entry.Genotype);
             SetPicture(carePortrait, GetPortrait(entry));
             pettingHeart.enabled = false;
             pettingFeedback.text = "";
@@ -264,9 +237,22 @@ namespace BreedingWorld
 
         private void CloseCareDetails()
         {
+            if (careRename.gameObject.activeSelf)
+                CloseCareRename();
+
             careDetails.gameObject.SetActive(false);
             inspectedFizz = null;
             SetHabitatInput(true);
+        }
+
+        private void BrowseCare(int direction)
+        {
+            var pets = state.Residents(activeCage).ToArray();
+            if (pets.Length < 2)
+                return;
+
+            int index = Array.IndexOf(pets, inspectedFizz);
+            OpenCareDetails(pets[(index + direction + pets.Length) % pets.Length]);
         }
 
         private void PetInspectedFizz()
@@ -325,12 +311,14 @@ namespace BreedingWorld
             if (inspectedFizz == null)
                 return;
 
+            previousCare.interactable = nextCare.interactable = state.Count(activeCage) > 1;
             FizzCondition detail = state.ConditionOf(inspectedFizz);
             DisplayMeters(detailMeters, detail);
             carePortrait.color = detail.IsHibernating ? SleepingTint : Color.white;
             careState.text = detail.IsHibernating ? SleepStatus(detail) : "Бодрствует";
             double cooldown = state.SecondsUntil(detail.BreedingAvailableAt);
-            string readiness = cooldown > 0 ? $"Повторное размножение через {EggUi.Timer(cooldown)}"
+            string readiness = inspectedFizz.IsSterilized ? "Стерилизован · размножение недоступно"
+                : cooldown > 0 ? $"Повторное размножение через {EggUi.Timer(cooldown)}"
                 : detail.Happiness <= 0 ? "Для размножения нужно счастье выше нуля"
                 : detail.IsHibernating ? "Размножение после пробуждения" : "Готов к размножению";
             careBreeding.text = detail.LastClutchSize > 0

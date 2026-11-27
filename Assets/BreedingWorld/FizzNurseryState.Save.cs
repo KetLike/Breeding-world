@@ -13,7 +13,8 @@ namespace BreedingWorld
         {
             public double elapsed;
             public double nextBreedingCheck;
-            public int coins, foodPacks, newbornNumber;
+            public int coins, foodPacks, newbornNumber, fizzCageLevel;
+            public int lastAnalysisNumber;
             public CreatureSave[] creatures;
             public ResidentSave[] residents;
             public string[] heldFizz;
@@ -27,6 +28,8 @@ namespace BreedingWorld
         {
             public string id, name;
             public AppearanceSave appearance;
+            public int analysisNumber;
+            public bool sterilized;
         }
 
         [Serializable]
@@ -113,8 +116,8 @@ namespace BreedingWorld
         internal Progress Capture()
         {
             Synchronize();
-            // Eggs retain their parent names after a sale, and the genoscope retains starter analyses.
-            var allEggs = eggs.SelectMany(nest => nest).Concat(storedEggs)
+            // Eggs retain their parent references after a sale.
+            var allEggs = eggs.Take(CageCount).SelectMany(nest => nest).Concat(storedEggs)
                 .Concat(incubatorSlots.Where(egg => egg != null));
             var creatures = StartingFizz.Concat(OwnedFizz)
                 .Concat(allEggs.SelectMany(egg => new[] { egg.FirstParent, egg.SecondParent }));
@@ -126,10 +129,14 @@ namespace BreedingWorld
                 coins = Coins,
                 foodPacks = FoodPacks,
                 newbornNumber = newbornNumber,
+                lastAnalysisNumber = lastDnaAnalysisNumber,
+                fizzCageLevel = (int)CageLevel,
                 creatures = creatures.Distinct().Select(entry => new CreatureSave
                 {
                     id = entry.Id,
                     name = entry.Name,
+                    analysisNumber = entry.Analysis?.Number ?? 0,
+                    sterilized = entry.IsSterilized,
                     appearance = StartingFizz.Contains(entry) ? null
                         : new AppearanceSave(entry.Genotype, entry.Eye, entry.Mouth)
                 }).ToArray(),
@@ -148,7 +155,7 @@ namespace BreedingWorld
                     };
                 }).ToArray(),
                 heldFizz = heldFizz.Select(entry => entry.Id).ToArray(),
-                cages = eggs.Select((nest, cage) => new CageSave
+                cages = eggs.Take(CageCount).Select((nest, cage) => new CageSave
                 {
                     water = water[cage],
                     food = food[cage],
@@ -168,8 +175,11 @@ namespace BreedingWorld
             Require(saved != null && InRange(saved.elapsed, 0, double.MaxValue) &&
                 InRange(saved.nextBreedingCheck - saved.elapsed, 0, BreedingCheckInterval + .001) &&
                 saved.nextBreedingCheck > saved.elapsed && saved.coins >= 0 && saved.foodPacks >= 0 &&
-                saved.newbornNumber >= 0 && saved.creatures != null && saved.residents != null &&
-                saved.heldFizz?.Length <= IncubatorHoldingCapacity && saved.cages?.Length == CageCount &&
+                saved.newbornNumber >= 0 && saved.lastAnalysisNumber >= 0 &&
+                (uint)saved.fizzCageLevel <= (uint)FizzCageLevel.Hammock &&
+                saved.creatures != null && saved.residents != null &&
+                saved.heldFizz?.Length <= IncubatorHoldingCapacity &&
+                saved.cages != null && saved.cages.Length <= MaxCageCount &&
                 saved.storedEggs != null && saved.incubator != null);
 
             var restored = new FizzNurseryState(Time.timeAsDouble - saved.elapsed, populate: false)
@@ -178,13 +188,17 @@ namespace BreedingWorld
                 nextBreedingCheck = saved.nextBreedingCheck,
                 Coins = saved.coins,
                 FoodPacks = saved.foodPacks,
-                newbornNumber = saved.newbornNumber
+                newbornNumber = saved.newbornNumber,
+                CageCount = saved.cages.Length,
+                // Saves made before upgrades already used the large bed.
+                CageLevel = saved.fizzCageLevel == 0 ? FizzCageLevel.LargeBed : (FizzCageLevel)saved.fizzCageLevel
             };
             var starters = restored.StartingFizz.ToDictionary(entry => entry.Id);
             var creatures = new Dictionary<string, CreatureArchiveEntry>(StringComparer.Ordinal);
             foreach (CreatureSave record in saved.creatures)
             {
-                Require(record != null && !string.IsNullOrEmpty(record.id) && ValidatedFizzName(record.name) != null);
+                Require(record != null && !string.IsNullOrEmpty(record.id) && ValidatedFizzName(record.name) != null &&
+                    record.analysisNumber >= 0);
                 if (!starters.TryGetValue(record.id, out CreatureArchiveEntry creature))
                 {
                     Require(record.id.StartsWith("newborn-", StringComparison.Ordinal) &&
@@ -195,9 +209,22 @@ namespace BreedingWorld
                         appearance.Eye, appearance.Mouth, genotype: appearance.Genes);
                 }
                 creature.Rename(record.name);
+                if (record.analysisNumber > 0)
+                {
+                    if (creature.Analysis == null)
+                        creature.Analyze(record.analysisNumber);
+                    else
+                        Require(creature.Analysis.Number == record.analysisNumber);
+                }
+                if (record.sterilized)
+                    creature.Sterilize();
                 Require(creatures.TryAdd(record.id, creature));
             }
             Require(starters.Keys.All(creatures.ContainsKey));
+            var analysisNumbers = creatures.Values.Where(entry => entry.Analysis != null)
+                .Select(entry => entry.Analysis.Number).ToArray();
+            Require(analysisNumbers.Distinct().Count() == analysisNumbers.Length);
+            restored.lastDnaAnalysisNumber = Math.Max(saved.lastAnalysisNumber, analysisNumbers.DefaultIfEmpty().Max());
 
             CreatureArchiveEntry FindCreature(string id)
             {
@@ -208,11 +235,11 @@ namespace BreedingWorld
 
             foreach (ResidentSave record in saved.residents)
             {
-                Require(record != null && record.cage >= -1 && record.cage < CageCount &&
+                Require(record != null && record.cage >= -1 && record.cage < restored.CageCount &&
                     (record.cage < 0 || restored.Count(record.cage) < Capacity) &&
                     InRange(record.hunger, 0, 1) && InRange(record.thirst, 0, 1) &&
                     InRange(record.happiness, 0, 1) && InRange(record.breedingAvailableAt, 0, double.MaxValue) &&
-                    record.lastClutchSize >= 0 && record.lastClutchSize <= EggCapacity);
+                    record.lastClutchSize >= 0 && record.lastClutchSize <= MaxClutchSize);
                 CreatureArchiveEntry entry = FindCreature(record.id);
                 Require(!restored.locations.ContainsKey(entry));
                 restored.AddResident(entry, record.cage);
@@ -239,10 +266,10 @@ namespace BreedingWorld
                     incubationRate: rate == 0 ? 1 : rate, suspendedRemaining: rate == 0 ? record.time : 0);
             }
 
-            for (int cage = 0; cage < CageCount; cage++)
+            for (int cage = 0; cage < restored.CageCount; cage++)
             {
                 CageSave record = saved.cages[cage];
-                Require(record?.eggs?.Length <= EggCapacity && InRange(record.water, 0, SupplyCapacity) &&
+                Require(record?.eggs?.Length <= restored.NestCapacity && InRange(record.water, 0, SupplyCapacity) &&
                     InRange(record.food, 0, SupplyCapacity));
                 restored.water[cage] = record.water;
                 restored.food[cage] = record.food;
@@ -251,7 +278,7 @@ namespace BreedingWorld
             restored.storedEggs.AddRange(saved.storedEggs.Select(egg => RestoreEgg(egg, 0)));
             foreach (IncubatorSave record in saved.incubator)
             {
-                Require(record != null && (uint)record.slot < EggCapacity && restored.incubatorSlots[record.slot] == null);
+                Require(record != null && (uint)record.slot < restored.incubatorSlots.Length && restored.incubatorSlots[record.slot] == null);
                 restored.incubatorSlots[record.slot] = RestoreEgg(record.egg, 2);
             }
             return restored;
