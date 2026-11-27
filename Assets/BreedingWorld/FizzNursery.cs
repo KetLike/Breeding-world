@@ -3,7 +3,6 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using static BreedingWorld.NurseryUI;
@@ -80,7 +79,7 @@ namespace BreedingWorld
                 feedNotice.gameObject.SetActive(false);
             AnimatePetting();
 
-            if (inventory.BlocksEscapeThisFrame || Keyboard.current?.escapeKey.wasPressedThisFrame != true)
+            if (inventory.BlocksEscapeThisFrame || !GameMenu.UseGameplayEscape())
                 return;
 
             if (careRename.gameObject.activeInHierarchy)

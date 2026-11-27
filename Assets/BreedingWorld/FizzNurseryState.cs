@@ -28,13 +28,14 @@ namespace BreedingWorld
         private readonly int[] population = new int[CageCount];
         private readonly double[] fedSeconds = new double[CageCount];
         private readonly double[] hydratedSeconds = new double[CageCount];
+        private readonly double timeOrigin;
         private double simulatedUntil;
 
         internal static FizzNurseryState Session
         {
             get
             {
-                session ??= new FizzNurseryState();
+                session ??= CreateNew();
                 session.Synchronize();
                 return session;
             }
@@ -43,11 +44,19 @@ namespace BreedingWorld
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetSession() => session = null;
 
-        private FizzNurseryState()
+        internal static FizzNurseryState CreateNew() => new(Time.timeAsDouble, populate: true);
+
+        internal static void UseSession(FizzNurseryState state) => session = state;
+
+        private FizzNurseryState(double timeOrigin, bool populate)
         {
+            this.timeOrigin = timeOrigin;
             StartingFizz = CreatureArchive.Creatures.Where(entry => entry.Species == CreatureSpecies.Fizz)
                 .Select(entry => new CreatureArchiveEntry(entry.Id, entry.Name, entry.Species, entry.Eye, entry.Mouth,
                     entry.Analysis, entry.Genotype)).ToArray();
+            if (!populate)
+                return;
+
             foreach (CreatureArchiveEntry entry in StartingFizz)
             {
                 int cage = entry.Id switch
@@ -106,7 +115,7 @@ namespace BreedingWorld
             return (int)Math.Round((condition.Happiness - previous) * 100);
         }
 
-        internal void Synchronize() => AdvanceTo(Time.timeAsDouble);
+        internal void Synchronize() => AdvanceTo(Time.timeAsDouble - timeOrigin);
 
         private void AdvanceTo(double gameTime)
         {

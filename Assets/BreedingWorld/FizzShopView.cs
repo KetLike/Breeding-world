@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using static BreedingWorld.NurseryUI;
 using static BreedingWorld.EggUi;
@@ -157,7 +156,7 @@ namespace BreedingWorld
                     RefreshRows();
             }
 
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame != true)
+            if (!GameMenu.UseGameplayEscape())
                 return;
 
             if (pendingSale != null)

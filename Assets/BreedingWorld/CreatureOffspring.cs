@@ -12,7 +12,7 @@ namespace BreedingWorld
         internal readonly StarterEye Eye;
         internal readonly StarterMouth Mouth;
 
-        private CreatureOffspring(CreatureGenotype genes, StarterEye eye, StarterMouth mouth)
+        internal CreatureOffspring(CreatureGenotype genes, StarterEye eye, StarterMouth mouth)
         {
             Genes = genes;
             Eye = eye;

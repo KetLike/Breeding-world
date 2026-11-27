@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using static BreedingWorld.NurseryUI;
 using static BreedingWorld.EggUi;
@@ -62,7 +61,7 @@ namespace BreedingWorld
             if (Time.unscaledTime >= nextRefresh)
                 Refresh();
             if (!view.gameObject.activeSelf || inventory.BlocksEscapeThisFrame ||
-                Keyboard.current?.escapeKey.wasPressedThisFrame != true)
+                !GameMenu.UseGameplayEscape())
                 return;
 
             if (holding.gameObject.activeSelf)

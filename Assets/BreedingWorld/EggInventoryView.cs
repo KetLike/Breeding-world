@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using static BreedingWorld.NurseryUI;
 using static BreedingWorld.EggUi;
@@ -105,7 +104,7 @@ namespace BreedingWorld
         private void Update()
         {
             RefreshLauncher();
-            if (IsOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            if (IsOpen && GameMenu.UseGameplayEscape())
                 Close();
         }
 

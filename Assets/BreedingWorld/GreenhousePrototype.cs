@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 using static BreedingWorld.NurseryUI;
@@ -135,7 +134,7 @@ namespace BreedingWorld
                 return;
 
             FitToScreen();
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            if ((archiveSlot >= 0 || laboratory != null) && GameMenu.UseGameplayEscape())
             {
                 if (archiveSlot >= 0 && archiveSpeciesMenu.gameObject.activeSelf)
                     SetSpeciesMenuOpen(false);

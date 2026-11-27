@@ -130,13 +130,16 @@ namespace BreedingWorld
         private double suspendedRemaining;
         private double incubationRate = 1;
 
-        internal FizzEgg(CreatureOffspring offspring, CreatureArchiveEntry first, CreatureArchiveEntry second, double hatchesAt)
+        internal FizzEgg(CreatureOffspring offspring, CreatureArchiveEntry first, CreatureArchiveEntry second,
+            double hatchesAt, double incubationRate = 1, double suspendedRemaining = 0)
         {
             Offspring = offspring;
             GeneCode = offspring.GeneCode;
             FirstParent = first;
             SecondParent = second;
             HatchesAt = hatchesAt;
+            this.incubationRate = incubationRate;
+            this.suspendedRemaining = suspendedRemaining;
         }
 
         internal string ParentNames => $"{FirstParent.Name} × {SecondParent.Name}";
