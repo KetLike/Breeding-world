@@ -95,11 +95,17 @@ namespace BreedingWorld
                     if (destination < 0)
                         return;
 
-                    AddResident(CreateNewborn(nest[0]), destination);
+                    AddNewbornToCage(CreateNewborn(nest[0]), destination);
                     nest.RemoveAt(0);
                     HabitatRevision++;
                 }
             }
+        }
+
+        private void AddNewbornToCage(CreatureArchiveEntry newborn, int cage)
+        {
+            AddResident(newborn, cage);
+            conditions[newborn].BreedingAvailableAt = simulatedUntil + BreedingCooldown;
         }
 
         private CreatureArchiveEntry CreateNewborn(FizzEgg egg)

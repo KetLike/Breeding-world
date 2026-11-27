@@ -8,10 +8,13 @@ namespace BreedingWorld
 
     internal sealed class HelperRobot
     {
-        internal readonly int Slot, Level;
+        internal readonly int Slot;
         internal readonly bool Rented;
+        internal int Level;
         internal RobotTask Tasks;
         internal double NextRentAt, NextPetAt;
+
+        internal bool CanUpgrade => !Rented && Level == 1;
 
         internal HelperRobot(int slot, int level, bool rented)
         {
@@ -39,6 +42,8 @@ namespace BreedingWorld
             _ => 0
         };
 
+        internal static int RobotUpgradePrice => RobotPrice(2, false) - RobotPrice(1, false);
+
         internal bool CanAcquireRobot(int level, bool rented) => RobotCount < MaxRobotCount &&
             RobotPrice(level, rented) > 0 && Coins >= RobotPrice(level, rented);
 
@@ -54,6 +59,19 @@ namespace BreedingWorld
                 NextRentAt = rented ? simulatedUntil + RobotRentInterval : 0
             };
             Coins -= RobotPrice(level, rented);
+            HabitatRevision++;
+            return true;
+        }
+
+        internal bool TryUpgradeRobot(int slot)
+        {
+            Synchronize();
+            var robot = RobotAt(slot);
+            if (robot == null || !robot.CanUpgrade || Coins < RobotUpgradePrice)
+                return false;
+
+            Coins -= RobotUpgradePrice;
+            robot.Level = 2;
             HabitatRevision++;
             return true;
         }

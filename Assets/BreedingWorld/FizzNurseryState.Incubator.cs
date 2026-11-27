@@ -136,8 +136,7 @@ namespace BreedingWorld
             if (!HasIncubator || !OwnsCage(cage) || Count(cage) >= Capacity || !heldFizz.Remove(pet))
                 return false;
 
-            AddResident(pet, cage);
-            conditions[pet].BreedingAvailableAt = simulatedUntil + BreedingCooldown;
+            AddNewbornToCage(pet, cage);
             HabitatRevision++;
             HatchIncubatorEggs();
             return true;
