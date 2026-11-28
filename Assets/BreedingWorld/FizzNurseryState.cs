@@ -74,8 +74,12 @@ namespace BreedingWorld
         internal bool OwnsCage(int cage) => (uint)cage < (uint)CageCount;
         internal IReadOnlyList<CreatureArchiveEntry> Roster => roster;
         internal bool HasCompletedHunt { get; private set; }
+        internal int SuccessfulHunts { get; private set; }
+        internal HuntSearch HuntRank => HuntSearch.Options.Last(CanUseHuntSearch);
         internal double HuntCooldownRemaining => SecondsUntil(nextHuntAt);
         internal CreatureArchiveEntry PendingHuntCatch { get; private set; }
+
+        internal bool CanUseHuntSearch(HuntSearch search) => search != null && SuccessfulHunts >= search.RequiredCatches;
 
         internal bool IsHuntCompanionResting(CreatureArchiveEntry entry) =>
             entry != null && roster.Count > 1 && entry.Id == lastHuntCompanionId;
@@ -99,6 +103,8 @@ namespace BreedingWorld
             CreatureSpecies species = encounter.Genes.SpeciesDefinition;
             PendingHuntCatch = new CreatureArchiveEntry($"{CaughtIdPrefix}{number}", $"{species.Name} {number}", species,
                 encounter.Eye, encounter.Mouth, genotype: encounter.Genes);
+            if (SuccessfulHunts < int.MaxValue)
+                SuccessfulHunts++;
             nextHuntAt = simulatedUntil + HuntCooldown;
         }
 

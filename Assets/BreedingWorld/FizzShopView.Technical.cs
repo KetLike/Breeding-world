@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.Events;
 using UnityEngine.UI;
 using static BreedingWorld.NurseryUI;
@@ -8,8 +9,10 @@ namespace BreedingWorld
 {
     public sealed partial class FizzShopView
     {
-        private (Button Button, Text Price, Text Requirement) incubatorOffer, slotsOffer, previewOffer, genoscopeOffer;
-        private Text technicalBalance, technicalFeedback;
+        private const float EquipmentOfferTop = 143;
+        private const float EquipmentOfferStride = 115;
+        private (RectTransform Row, Button Button, Text Requirement) incubatorOffer, slotsOffer, previewOffer, genoscopeOffer;
+        private Text technicalBalance, technicalFeedback, equipmentEmpty;
         private RectTransform equipmentPage, robotShopPage;
         private Button equipmentTab, robotShopTab;
 
@@ -27,30 +30,35 @@ namespace BreedingWorld
             equipmentPage = Place(panel, "Оборудование", new Rect(0, 0, 1138, 704));
             robotShopPage = Place(panel, "Роботы-помощники", new Rect(0, 0, 1138, 704));
 
-            incubatorOffer = BuildEquipmentOffer(equipmentPage, 143, "tech.buy.incubator", "Инкубатор",
+            incubatorOffer = BuildEquipmentOffer("tech.buy.incubator", "Инкубатор",
                 "Две ячейки для яиц. Скорость инкубации ×2.",
+                FizzNurseryState.IncubatorPrice(IncubatorLevel.Basic),
                 () => BuyIncubatorLevel(IncubatorLevel.Basic, "Инкубатор установлен в лаборатории"));
-            slotsOffer = BuildEquipmentOffer(equipmentPage, 258, "tech.buy.incubator.slots", "Дополнительные ячейки",
+            slotsOffer = BuildEquipmentOffer("tech.buy.incubator.slots", "Дополнительные ячейки",
                 "Добавляет две ячейки. Всего можно инкубировать четыре яйца.",
+                FizzNurseryState.IncubatorPrice(IncubatorLevel.Expanded),
                 () => BuyIncubatorLevel(IncubatorLevel.Expanded, "В инкубаторе открыты ещё две ячейки"));
-            previewOffer = BuildEquipmentOffer(equipmentPage, 373, "tech.buy.incubator.preview", "Предпросмотр детёнышей",
+            previewOffer = BuildEquipmentOffer("tech.buy.incubator.preview", "Предпросмотр детёнышей",
                 "Показывает портрет и генокод детёныша в занятой ячейке.",
+                FizzNurseryState.IncubatorPrice(IncubatorLevel.Preview),
                 () => BuyIncubatorLevel(IncubatorLevel.Preview, "Открыт предпросмотр детёнышей и генокодов"));
-            genoscopeOffer = BuildEquipmentOffer(equipmentPage, 488, "tech.buy.genoscope", "Геноскоп",
-                "Симулирует скрещивание по анализам из архива.", BuyGenoscope);
+            genoscopeOffer = BuildEquipmentOffer("tech.buy.genoscope", "Геноскоп",
+                "Симулирует скрещивание по анализам из архива.", FizzNurseryState.GenoscopePrice, BuyGenoscope);
+            equipmentEmpty = ui.Label(equipmentPage, "Всё оборудование и улучшения куплены.",
+                new Rect(30, 305, 1078, 72), 24, Sage, TextAnchor.MiddleCenter);
             technicalFeedback = ui.Label(equipmentPage, "", new Rect(30, 633, 1078, 45), 22, Sage, bold: true);
             BuildRobotShop();
         }
 
-        private (Button Button, Text Price, Text Requirement) BuildEquipmentOffer(Transform panel, float y,
-            string id, string title, string description, UnityAction purchase)
+        private (RectTransform Row, Button Button, Text Requirement) BuildEquipmentOffer(
+            string id, string title, string description, int price, UnityAction purchase)
         {
-            var row = ui.Block(panel, title, new Rect(30, y, 1078, 101), Linen).rectTransform;
+            var row = ui.Block(equipmentPage, title, new Rect(30, EquipmentOfferTop, 1078, 101), Linen).rectTransform;
             ui.Label(row, title, new Rect(23, 8, 720, 38), 27, Wood, bold: true);
             ui.Label(row, description, new Rect(23, 48, 720, 39), 20, Sage);
-            var button = Action(ui, row, id, new Rect(801, 15, 253, 48), "", purchase, 21);
+            var button = Action(ui, row, id, new Rect(801, 15, 253, 48), $"Купить · {CoinAmount(price)}", purchase, 21);
             var requirement = ui.Label(row, "", new Rect(751, 64, 303, 28), 18, Sage, TextAnchor.MiddleRight);
-            return (button, button.GetComponentInChildren<Text>(), requirement);
+            return (row, button, requirement);
         }
 
         private void OpenTechnicalShop()
@@ -74,25 +82,34 @@ namespace BreedingWorld
         {
             technicalBalance.text = $"Баланс · {CoinAmount(state.Coins)}";
             IncubatorLevel level = state.CurrentIncubatorLevel;
-            RefreshEquipmentOffer(incubatorOffer, FizzNurseryState.IncubatorPrice(IncubatorLevel.Basic), state.HasIncubator,
+            float y = EquipmentOfferTop;
+            RefreshEquipmentOffer(incubatorOffer, ref y, state.HasIncubator,
                 state.CanBuyIncubatorLevel(IncubatorLevel.Basic));
-            RefreshEquipmentOffer(slotsOffer, FizzNurseryState.IncubatorPrice(IncubatorLevel.Expanded),
+            RefreshEquipmentOffer(slotsOffer, ref y,
                 (int)level >= (int)IncubatorLevel.Expanded, state.CanBuyIncubatorLevel(IncubatorLevel.Expanded),
                 state.HasIncubator ? "" : "Сначала купите инкубатор");
-            RefreshEquipmentOffer(previewOffer, FizzNurseryState.IncubatorPrice(IncubatorLevel.Preview),
+            RefreshEquipmentOffer(previewOffer, ref y,
                 state.HasIncubatorPreview, state.CanBuyIncubatorLevel(IncubatorLevel.Preview),
                 (int)level < (int)IncubatorLevel.Expanded ? "Сначала добавьте две ячейки" : "");
-            RefreshEquipmentOffer(genoscopeOffer, FizzNurseryState.GenoscopePrice, state.HasGenoscope, state.CanBuyGenoscope,
+            RefreshEquipmentOffer(genoscopeOffer, ref y, state.HasGenoscope, state.CanBuyGenoscope,
                 state.HasIncubator ? "" : "Сначала купите инкубатор");
+            equipmentEmpty.gameObject.SetActive(y == EquipmentOfferTop);
             RefreshRobotOffers();
         }
 
-        private void RefreshEquipmentOffer((Button Button, Text Price, Text Requirement) offer,
-            int price, bool purchased, bool available, string requirement = "")
+        private void RefreshEquipmentOffer((RectTransform Row, Button Button, Text Requirement) offer,
+            ref float y, bool purchased, bool available, string requirement = "")
         {
+            if (purchased && EventSystem.current?.currentSelectedGameObject == offer.Button.gameObject)
+                EventSystem.current.SetSelectedGameObject(null);
+            offer.Row.gameObject.SetActive(!purchased);
+            if (purchased)
+                return;
+
+            offer.Row.anchoredPosition = new Vector2(30, -y);
+            y += EquipmentOfferStride;
             offer.Button.interactable = available;
-            offer.Price.text = purchased ? "Куплено" : $"Купить · {CoinAmount(price)}";
-            offer.Requirement.text = purchased || available ? "" : requirement.Length > 0 ? requirement : "Не хватает монет";
+            offer.Requirement.text = available ? "" : requirement.Length > 0 ? requirement : "Не хватает монет";
         }
 
         private void BuyIncubatorLevel(IncubatorLevel level, string feedback)

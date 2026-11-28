@@ -17,11 +17,11 @@ namespace BreedingWorld
         private readonly Dictionary<HuntBait, Button> huntBaitButtons = new();
         private readonly Dictionary<CreatureTrait, Button> huntBaitTraitButtons = new();
         private RectTransform baitShopPage, huntBaitSelection;
-        private Text baitBalance, baitFeedback, huntBaitOdds, huntBaitNote;
+        private Text baitBalance, baitFeedback, huntBaitOdds, huntBaitNote, huntTraitHeading;
         private Button noBaitButton;
         private Texture2D standardBaitIcon, strongBaitIcon;
         private HuntBait huntBait;
-        private CreatureTrait huntBaitTrait;
+        private CreatureTrait huntSoughtTrait;
 
         private void BuildBaitShop()
         {
@@ -119,7 +119,7 @@ namespace BreedingWorld
 
         private void BuildHuntBaitSelection(Transform panel)
         {
-            huntBaitSelection = Place(panel, "Выбор приманки", new Rect(30, 398, 344, 247));
+            huntBaitSelection = Place(panel, "Приманка и параметр поиска", new Rect(30, 398, 344, 266));
             ui.Label(huntBaitSelection, "Приманка", new Rect(0, 0, 344, 31), 22, Wood, bold: true);
             noBaitButton = Action(ui, huntBaitSelection, "hunt.bait.none", new Rect(0, 36, 60, 39), "Без",
                 () => SelectHuntBait(null), 17);
@@ -133,14 +133,15 @@ namespace BreedingWorld
                     x += 142;
                 }
             }
+            huntTraitHeading = ui.Label(huntBaitSelection, "Параметр поиска", new Rect(0, 80, 344, 24), 18, Wood, bold: true);
             foreach (var (trait, label) in InspectorTraits)
             {
                 huntBaitTraitButtons.Add(trait, Action(ui, huntBaitSelection, $"hunt.bait.trait.{trait}",
                     new Rect(0, 0, 168, 34), label, () =>
                     {
-                        if (huntBait?.Supports(huntTarget, trait) != true)
+                        if (!NeedsHuntTrait || !HuntSearch.SupportsTrait(huntTarget, trait))
                             return;
-                        huntBaitTrait = trait;
+                        huntSoughtTrait = trait;
                         RefreshHuntBaitSelection();
                         RefreshHuntCooldown();
                     }, 17));
@@ -164,14 +165,16 @@ namespace BreedingWorld
         {
             if (huntBait != null && (huntBait.Species.Id != huntTarget?.Id || state.HuntBaitCount(huntBait) == 0))
                 huntBait = null;
-            if (huntBait?.Supports(huntTarget, huntBaitTrait) != true)
-                huntBaitTrait = CreatureTrait.None;
+            bool needsTrait = NeedsHuntTrait;
+            if (!needsTrait || !HuntSearch.SupportsTrait(huntTarget, huntSoughtTrait))
+                huntSoughtTrait = CreatureTrait.None;
 
             huntBaitSelection.gameObject.SetActive(huntTarget != null);
             if (huntTarget == null)
                 return;
 
             noBaitButton.image.color = huntBait == null ? Sage : Wood;
+            huntTraitHeading.gameObject.SetActive(needsTrait);
             foreach (var (bait, button) in huntBaitButtons)
             {
                 button.gameObject.SetActive(bait.Species.Id == huntTarget.Id);
@@ -185,22 +188,23 @@ namespace BreedingWorld
             foreach (var (trait, _) in InspectorTraits)
             {
                 Button button = huntBaitTraitButtons[trait];
-                bool supported = huntBait?.Supports(huntTarget, trait) == true;
+                bool supported = needsTrait && HuntSearch.SupportsTrait(huntTarget, trait);
                 button.gameObject.SetActive(supported);
                 if (!supported)
                     continue;
-                button.image.color = huntBaitTrait == trait ? Sage : Wood;
+                button.image.color = huntSoughtTrait == trait ? Sage : Wood;
                 button.GetComponent<RectTransform>().anchoredPosition =
-                    new Vector2(index % 2 * 176, -87 - index / 2 * 39);
+                    new Vector2(index % 2 * 176, -108 - index / 2 * 39);
                 index++;
             }
 
-            int lowerRows = (index + 1) / 2;
-            huntBaitOdds.rectTransform.anchoredPosition = new Vector2(0, -89 - lowerRows * 39);
-            huntBaitOdds.text = (huntBait?.Odds ?? HuntGradeOdds.Natural).Description;
-            huntBaitNote.rectTransform.anchoredPosition = new Vector2(0, -124 - lowerRows * 39);
-            huntBaitNote.text = huntBait == null ? "Приманки продаются в «Лавке следопыта»."
-                : huntBaitTrait == CreatureTrait.None ? "Выберите параметр поиска." : "Приманка расходуется при выходе.";
+            int oddsY = needsTrait ? 108 + (index + 1) / 2 * 39 : 89;
+            huntBaitOdds.rectTransform.anchoredPosition = new Vector2(0, -oddsY);
+            huntBaitOdds.text = CurrentHuntOdds.Description;
+            huntBaitNote.rectTransform.anchoredPosition = new Vector2(0, -oddsY - 33);
+            huntBaitNote.text = needsTrait && huntSoughtTrait == CreatureTrait.None ? "Выберите параметр поиска."
+                : huntBait != null ? "Приманка расходуется при выходе."
+                : needsTrait ? "" : "Приманки продаются в «Лавке следопыта».";
         }
     }
 }

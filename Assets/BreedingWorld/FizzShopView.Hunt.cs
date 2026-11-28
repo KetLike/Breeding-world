@@ -10,6 +10,8 @@ namespace BreedingWorld
     public sealed partial class FizzShopView
     {
         private const int CompanionRowHeight = 74;
+        private const int HuntCompanionListHeight = 379;
+        private const int HuntCompanionListHeightWithTarget = 302;
         private const float TrackWidth = 864;
         private const string FizzHelp = "После первого промаха физз задаёт ровный темп на одну попытку.";
         private static readonly Rect HuntBounds = new(195, 163, 1146, 712);
@@ -64,6 +66,7 @@ namespace BreedingWorld
             var panel = Panel(ui, huntSetupPage, "Подготовка к охоте", HuntBounds);
             ui.Label(panel, "Охота", new Rect(30, 14, 592, 60), 35, Wood, bold: true);
             Action(ui, panel, "hunt.setup.back", new Rect(959, 21, 149, 48), "Назад", OpenFrontDoor);
+            BuildHuntSearchSelection(panel);
             ui.Label(panel, "Кого ловим", new Rect(30, 93, 170, 40), 25, Wood, bold: true);
             huntTargetBack = Action(ui, panel, "hunt.target.back", new Rect(205, 93, 169, 40), "К списку целей",
                 ReturnToHuntTargets, 18);
@@ -84,7 +87,7 @@ namespace BreedingWorld
 
             BuildHuntBaitSelection(panel);
             huntScroll = BuildScroll(ui, panel, "Обитатели питомника", "hunt.companions.scrollbar",
-                new Rect(409, 143, 675, 379), CompanionRowHeight);
+                new Rect(409, 143, 675, HuntCompanionListHeight), CompanionRowHeight);
             huntCompanionHint = ui.Label(panel, "", new Rect(409, 536, 674, 62), 20, Sage);
             huntSetupNotice = ui.Label(panel, "", new Rect(409, 589, 674, 31), 18, Sage, bold: true);
             huntSetupCooldown = ui.Label(panel, "", new Rect(409, 621, 390, 55), 20, Sage, bold: true);
@@ -98,7 +101,8 @@ namespace BreedingWorld
             huntTarget = null;
             huntCompanion = null;
             huntBait = null;
-            huntBaitTrait = CreatureTrait.None;
+            huntSoughtTrait = CreatureTrait.None;
+            huntSearch = HuntSearch.Ordinary;
             ShowComputerPage(ComputerPage.FrontDoor);
             inventory.SetAvailable(false);
             view.gameObject.SetActive(true);
@@ -166,7 +170,6 @@ namespace BreedingWorld
                       $"Точность {TraitGradeLabel(genes, CreatureTrait.Accuracy)}     " +
                       $"Контроль {TraitGradeLabel(genes, CreatureTrait.Control)}";
             }
-            huntScroll.content.sizeDelta = new Vector2(675, Mathf.Max(379, 5 + state.Roster.Count * CompanionRowHeight));
             UpdateHuntSelection();
         }
 
@@ -185,6 +188,14 @@ namespace BreedingWorld
             for (int i = 0; i < state.Roster.Count && i < huntRows.Count; i++)
                 huntRows[i].Button.image.color = state.Roster[i] == huntCompanion ? Chosen : Paper;
 
+            int listHeight = hasTarget ? HuntCompanionListHeightWithTarget : HuntCompanionListHeight;
+            huntScroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, listHeight);
+            huntScroll.verticalScrollbar.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, listHeight);
+            huntScroll.content.sizeDelta = new Vector2(675, Mathf.Max(listHeight, 5 + state.Roster.Count * CompanionRowHeight));
+            huntCompanionHint.rectTransform.anchoredPosition = new Vector2(409, hasTarget ? -445 : -536);
+            huntCompanionHint.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, hasTarget ? 37 : 62);
+
+            RefreshHuntSearchSelection();
             RefreshHuntBaitSelection();
             RefreshHuntCooldown();
             huntCompanionHint.text = huntCompanion != null
@@ -208,7 +219,8 @@ namespace BreedingWorld
                 case ComputerPage.HuntSetup:
                     huntSetupCooldown.text = message;
                     departButton.interactable = state.PendingHuntCatch == null && remaining == 0 &&
-                        huntTarget != null && state.CanTakeOnHunt(huntCompanion) && (huntBait == null || huntBaitTrait != CreatureTrait.None);
+                        huntTarget != null && state.CanTakeOnHunt(huntCompanion) && state.CanUseHuntSearch(huntSearch) &&
+                        (!NeedsHuntTrait || huntSoughtTrait != CreatureTrait.None);
                     break;
             }
         }
@@ -260,13 +272,14 @@ namespace BreedingWorld
 
             state.Synchronize();
             if (state.PendingHuntCatch != null || state.HuntCooldownRemaining > 0 || huntTarget != CreatureSpecies.Fizz ||
-                !state.CanTakeOnHunt(huntCompanion))
+                !state.CanTakeOnHunt(huntCompanion) || !state.CanUseHuntSearch(huntSearch) ||
+                (NeedsHuntTrait && !HuntSearch.SupportsTrait(huntTarget, huntSoughtTrait)))
                 return;
-            if (huntBait != null && !state.TryUseHuntBait(huntBait, huntTarget, huntBaitTrait))
+            if (huntBait != null && !state.TryUseHuntBait(huntBait, huntTarget, huntSoughtTrait))
                 return;
 
-            capture = new CreatureCapture(huntCompanion.Genotype, !state.HasCompletedHunt);
-            wildFizz = CreatureCapture.RollWildFizz(huntBait, huntBaitTrait);
+            capture = new CreatureCapture(huntCompanion.Genotype, !state.HasCompletedHunt, huntSearch);
+            wildFizz = CreatureCapture.RollWildFizz(CurrentHuntOdds, huntSoughtTrait);
             wildTexture = template.CreateTexture(wildFizz.Genes.Palette, wildFizz.Eye, wildFizz.Mouth);
             SetPicture(wildPortrait, wildTexture);
             SetPicture(hunterPortrait, HuntThumbnail(huntCompanion));
@@ -355,9 +368,11 @@ namespace BreedingWorld
                 return;
             }
 
+            HuntSearch previousRank = state.HuntRank;
             state.CompleteHunt(huntCompanion, capture.Won ? wildFizz : null);
             if (capture.Won)
             {
+                huntRankAdvanced = previousRank != state.HuntRank;
                 huntResultSaveFailed = !GameMenu.SaveActiveGame();
                 OpenHuntResult();
                 return;

@@ -15,14 +15,16 @@ namespace BreedingWorld
 
         private readonly GeneGrade reaction;
         private readonly float controlWidth;
+        private readonly float normalPassDuration;
         private readonly bool steadiesAfterMiss;
         private float elapsed;
         private bool usedControl;
         private bool usedHelp;
 
-        internal CreatureCapture(CreatureGenotype companion, bool tutorial)
+        internal CreatureCapture(CreatureGenotype companion, bool tutorial, HuntSearch search)
         {
             reaction = companion.Grades[CreatureTrait.Reaction];
+            normalPassDuration = NormalPass * 100 / search.SpeedPercent;
             GreenHalfWidth = .075f + .009f * (int)companion.Grades[CreatureTrait.Accuracy];
             controlWidth = companion.IsTraitActive(CreatureTrait.Control)
                 ? .018f + .006f * (int)companion.Grades[CreatureTrait.Control]
@@ -38,7 +40,7 @@ namespace BreedingWorld
         internal bool Steadied { get; private set; }
         internal float GreenHalfWidth { get; }
         internal float ControlWidth => usedControl ? 0 : controlWidth;
-        private float PassDuration => Steadied ? SteadyPass : NormalPass;
+        private float PassDuration => Steadied ? SteadyPass : normalPassDuration;
         private float AttemptDuration => PassDuration * (1.04f + .137f * (int)reaction);
         private float Travel => Mathf.Max(0, elapsed - ReadyTime) / PassDuration;
         private float Phase => Travel % 1;
@@ -96,14 +98,14 @@ namespace BreedingWorld
             return hit;
         }
 
-        internal static CreatureOffspring RollWildFizz(HuntBait bait, CreatureTrait targetedTrait)
+        internal static CreatureOffspring RollWildFizz(HuntGradeOdds targetedOdds, CreatureTrait targetedTrait)
         {
             // Roll the encounter once so the creature returned to the nursery
             // has the same appearance as the one the player caught.
             Color32 fur = Color.HSVToRGB(Random.value, Random.Range(.35f, .68f), Random.Range(.65f, .95f));
             Color32 iris = Color.HSVToRGB(Random.value, Random.Range(.45f, .85f), Random.Range(.7f, .98f));
             GeneGrade RollGrade(CreatureTrait trait) =>
-                bait != null && trait == targetedTrait ? bait.Odds.Roll() : HuntGradeOdds.Natural.Roll();
+                trait == targetedTrait ? targetedOdds.Roll() : HuntGradeOdds.Natural.Roll();
             var grades = new CreatureTraitGrades(RollGrade(CreatureTrait.Exterior), GeneGrade.E,
                 RollGrade(CreatureTrait.Composure), RollGrade(CreatureTrait.Reaction),
                 RollGrade(CreatureTrait.Accuracy), GeneGrade.E);

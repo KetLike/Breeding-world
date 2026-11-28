@@ -18,6 +18,7 @@ namespace BreedingWorld
             public int incubatorLevel;
             public bool hasGenoscope;
             public bool hasCompletedHunt;
+            public int successfulHunts;
             public double nextHuntAt;
             public string lastHuntCompanionId;
             public string pendingHuntCatchId;
@@ -162,6 +163,7 @@ namespace BreedingWorld
                 foodPacks = FoodPacks,
                 newbornNumber = creatureNumber,
                 hasCompletedHunt = HasCompletedHunt,
+                successfulHunts = SuccessfulHunts,
                 nextHuntAt = nextHuntAt,
                 lastHuntCompanionId = lastHuntCompanionId,
                 pendingHuntCatchId = PendingHuntCatch?.Id,
@@ -226,7 +228,7 @@ namespace BreedingWorld
 
         internal static FizzNurseryState Restore(Progress saved)
         {
-            Require(saved != null && InRange(saved.elapsed, 0, double.MaxValue) &&
+            Require(saved != null && saved.successfulHunts >= 0 && InRange(saved.elapsed, 0, double.MaxValue) &&
                 InRange(saved.nextHuntAt, 0, saved.elapsed + HuntCooldown) &&
                 InRange(saved.nextBreedingCheck - saved.elapsed, 0, BreedingCheckInterval + .001) &&
                 saved.nextBreedingCheck > saved.elapsed && saved.coins >= 0 && saved.foodPacks >= 0 &&
@@ -250,6 +252,7 @@ namespace BreedingWorld
                     ? MigrateLegacyRating(saved.nurseryRating) : saved.nurseryRatingPoints,
                 creatureNumber = saved.newbornNumber,
                 HasCompletedHunt = saved.hasCompletedHunt,
+                SuccessfulHunts = saved.successfulHunts,
                 nextHuntAt = saved.nextHuntAt,
                 lastHuntCompanionId = saved.lastHuntCompanionId,
                 CageCount = saved.cages.Length,
@@ -362,6 +365,12 @@ namespace BreedingWorld
                 Require(restored.HasCompletedHunt && caught.Id.StartsWith(CaughtIdPrefix, StringComparison.Ordinal) &&
                     !restored.OwnsFizz(caught) && caught.Analysis == null && !caught.IsSterilized);
                 restored.PendingHuntCatch = caught;
+            }
+            // Older saves tracked individual captures and the most recent cooldown.
+            if (restored.SuccessfulHunts == 0)
+            {
+                int knownCaptures = creatures.Keys.Count(id => id.StartsWith(CaughtIdPrefix, StringComparison.Ordinal));
+                restored.SuccessfulHunts = Math.Max(knownCaptures, saved.nextHuntAt > 0 ? 1 : 0);
             }
 
             FizzEgg RestoreEgg(EggSave record, double rate)

@@ -52,7 +52,6 @@ namespace BreedingWorld
         }
 
         internal bool Supports(CreatureSpecies species, CreatureTrait trait) =>
-            Species.Id == species?.Id && trait != CreatureTrait.None && trait != CreatureTrait.All &&
-            Enum.IsDefined(typeof(CreatureTrait), trait) && (CreatureGenotype.TraitsFor(species) & trait) != 0;
+            Species.Id == species?.Id && HuntSearch.SupportsTrait(species, trait);
     }
 }

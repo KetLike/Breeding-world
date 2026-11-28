@@ -14,7 +14,7 @@ namespace BreedingWorld
         private CreatureInspectionCard huntCaughtCard;
         private CanvasGroup huntResultControls;
         private Button huntPlaceCatch, huntKeepCatch;
-        private Text huntCageHint, huntResultNotice, huntSetupNotice;
+        private Text huntCageHint, huntResultRank, huntResultNotice, huntSetupNotice;
         private int huntSelectedCage = -1;
         private bool huntResultSaveFailed;
 
@@ -47,6 +47,7 @@ namespace BreedingWorld
 
             huntPlaceCatch = Action(ui, panel, "hunt.result.place", new Rect(782, 491, 326, 47),
                 "Поселить", PlaceHuntCatch);
+            huntResultRank = ui.Label(panel, "", new Rect(30, 553, 750, 42), 22, Wood, bold: true);
             huntResultNotice = ui.Label(panel, "", new Rect(30, 603, 750, 55), 20, Sage);
             var release = Action(ui, panel, "hunt.result.release", new Rect(861, 608, 247, 50),
                 "Отпустить", OpenHuntReleaseConfirmation);
@@ -72,6 +73,8 @@ namespace BreedingWorld
             huntSelectedCage = -1;
             CloseHuntReleaseConfirmation();
             huntCaughtCard.Show(state.PendingHuntCatch);
+            huntResultRank.text = huntRankAdvanced ? $"Новый ранг охоты · {state.HuntRank.Rank}"
+                : $"Ранг охоты · {state.HuntRank.Rank}   ·   Всего поимок {state.SuccessfulHunts}";
             ShowComputerPage(ComputerPage.HuntResult);
             RefreshHuntResult();
         }
