@@ -11,7 +11,8 @@ namespace BreedingWorld
     {
         private enum ComputerPage
         {
-            Hub, Shop, Vet, Technical, Listings, BaitShop, FrontDoor, HuntSetup, HuntEncounter, HuntResult
+            Hub, Shop, Vet, Technical, Listings, BaitShop, FrontDoor, HuntSetup, HuntEncounter, HuntResult,
+            ExhibitionSetup, ExhibitionResult, AwardStand
         }
 
         [SerializeField] private Texture2D shopCardArt, vetCardArt, listingsCardArt, technicalShopCardArt;
@@ -77,6 +78,9 @@ namespace BreedingWorld
             huntSetupPage.gameObject.SetActive(page == ComputerPage.HuntSetup);
             huntEncounterPage.gameObject.SetActive(page == ComputerPage.HuntEncounter);
             huntResultPage.gameObject.SetActive(page == ComputerPage.HuntResult);
+            exhibitionSetupPage.gameObject.SetActive(page == ComputerPage.ExhibitionSetup);
+            exhibitionResultPage.gameObject.SetActive(page == ComputerPage.ExhibitionResult);
+            awardStandPage.gameObject.SetActive(page == ComputerPage.AwardStand);
         }
     }
 }

@@ -229,7 +229,7 @@ namespace BreedingWorld
             careGrades.HideTooltip();
             inspectedFizz = entry;
             careName.text = entry.Name;
-            careGrades.Show(entry.Genotype);
+            careGrades.ShowCreature(entry);
             SetPicture(carePortrait, GetPortrait(entry));
             pettingHeart.enabled = false;
             pettingFeedback.text = "";

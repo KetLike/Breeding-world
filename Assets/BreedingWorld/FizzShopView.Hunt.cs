@@ -18,7 +18,7 @@ namespace BreedingWorld
         private static readonly Color HitColor = Hex(0x86ad71);
         private static readonly Color ControlColor = Hex(0xe8ba60);
 
-        [SerializeField] private Texture2D huntGladeArt;
+        [SerializeField] private Texture2D huntGladeArt, exhibitionCardArt;
 
         private readonly List<(Button Button, RawImage Portrait, Text Name, Text Grades)> huntRows = new();
         private readonly Dictionary<CreatureArchiveEntry, Texture2D> huntThumbnails = new();
@@ -29,7 +29,7 @@ namespace BreedingWorld
         private Text huntDoorCooldown, huntSetupCooldown;
         private RawImage wildPortrait, hunterPortrait;
         private Button huntFizzCard, huntTargetBack, departButton, catchButton, huntDone;
-        private Texture2D trophyIcon, wildTexture;
+        private Texture2D wildTexture;
         private CreatureSpecies huntTarget;
         private CreatureArchiveEntry huntCompanion;
         private CreatureCapture capture;
@@ -48,16 +48,11 @@ namespace BreedingWorld
             huntDoorCooldown = ui.Label(cooldown.transform, "", new Rect(0, 0, 314, 37), 19, Paper,
                 TextAnchor.MiddleCenter, bold: true);
             cooldown.gameObject.SetActive(false);
-            var shows = BuildReceptionCard(panel, 1, "front-door.shows", "Выставки", null, null);
-            var tile = ui.Block(shows.transform, "Витрина", new Rect(5, 5, 334, 198), Hex(0xd9c9ac), false);
-            trophyIcon = MakePixelIcon("Кубок", new[]
-            {
-                ".............", "...ggggggg...", ".gghhhhhhhgg.", ".g.gyyyyyg.g.", ".g.gyyyyyg.g.",
-                "..ggyyyyygg..", "....gyyyg....", ".....gyg.....", "......g......", "......g......",
-                ".....ggg.....", "....ghhhg....", "....ggggg...."
-            }, ".ghy", new[] { Color.clear, Hex(0x7d6145), Hex(0xe3c589), Hex(0xc7a36b) });
-            ui.Picture(tile.transform, "Кубок", new Rect(115, 33, 104, 104), trophyIcon);
-            ui.Label(tile.transform, "Пока закрыто", new Rect(0, 150, 334, 32), 19, Wood, TextAnchor.MiddleCenter);
+            var shows = BuildReceptionCard(panel, 1, "front-door.shows", "Выставки", exhibitionCardArt, OpenExhibitions);
+            var showStatus = ui.Block(shows.transform, "Статус выставок", new Rect(15, 156, 314, 37), Sage);
+            exhibitionDoorStatus = ui.Label(showStatus.transform, "", new Rect(0, 0, 314, 37), 19, Paper,
+                TextAnchor.MiddleCenter, bold: true);
+            showStatus.gameObject.SetActive(false);
         }
 
         private void BuildHuntSetup()
@@ -107,6 +102,7 @@ namespace BreedingWorld
             inventory.SetAvailable(false);
             view.gameObject.SetActive(true);
             RefreshHuntCooldown();
+            RefreshExhibitionDoor();
         }
 
         private void OpenHuntSetup()
@@ -401,7 +397,6 @@ namespace BreedingWorld
 
         private void ReleaseHuntTextures()
         {
-            Destroy(trophyIcon);
             Destroy(wildTexture);
             foreach (Texture2D thumbnail in huntThumbnails.Values)
                 Destroy(thumbnail);

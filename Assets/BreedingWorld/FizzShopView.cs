@@ -90,6 +90,8 @@ namespace BreedingWorld
             BuildHuntSetup();
             BuildHuntEncounter();
             BuildHuntResult();
+            BuildExhibitions();
+            BuildAwardStand();
             ShowComputerPage(ComputerPage.Hub);
             view.gameObject.SetActive(false);
             view.gameObject.AddComponent<RoomOverlay>();
@@ -237,6 +239,16 @@ namespace BreedingWorld
                     RefreshHuntCooldown();
                 else if (computerPage == ComputerPage.HuntResult)
                     RefreshHuntResult();
+
+                if (computerPage == ComputerPage.FrontDoor)
+                    RefreshExhibitionDoor();
+                else if (computerPage == ComputerPage.ExhibitionSetup)
+                {
+                    if (exhibitionRosterRevision != state.HabitatRevision)
+                        RefreshExhibitionRoster();
+                    else
+                        RefreshExhibitionAvailability();
+                }
             }
 
             if (!GameMenu.UseGameplayEscape())
@@ -254,6 +266,10 @@ namespace BreedingWorld
                 LeaveHuntResult();
             else if (computerPage == ComputerPage.HuntSetup)
                 OpenFrontDoor();
+            else if (computerPage is ComputerPage.ExhibitionSetup or ComputerPage.ExhibitionResult)
+                LeaveExhibitions();
+            else if (computerPage == ComputerPage.AwardStand)
+                CloseAwardStand();
             else if (computerPage == ComputerPage.FrontDoor)
                 Close();
             else if (computerPage != ComputerPage.Hub)
@@ -467,6 +483,7 @@ namespace BreedingWorld
             Destroy(standardBaitIcon);
             Destroy(strongBaitIcon);
             ReleaseHuntTextures();
+            ReleaseAwardStand();
             ui?.Release();
         }
     }

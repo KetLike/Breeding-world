@@ -134,11 +134,15 @@ namespace BreedingWorld
             target.color = grade >= GeneGrade.S ? Hex(0x975121) : grade >= GeneGrade.A ? Sage : Wood;
         }
 
+        internal static string ExhibitionTrainingGrades(CreatureArchiveEntry entry, CreatureTrait trait) =>
+            $"{entry.Genotype.Grades[trait]} → {entry.ExhibitionGrade(trait)}";
+
         internal sealed class TraitGrid
         {
             private readonly RectTransform group, tooltipLayer, viewport, tooltip;
             private readonly Text tooltipLabel;
             private readonly Text[] grades = new Text[InspectorTraits.Length];
+            private CreatureArchiveEntry creature;
 
             internal TraitGrid(NurseryUI ui, Transform panel, RectTransform tooltipLayer, Rect firstCell, string id,
                 Color? cellColor = null)
@@ -158,7 +162,7 @@ namespace BreedingWorld
 
                 for (int i = 0; i < grades.Length; i++)
                 {
-                    string label = InspectorTraits[i].Label;
+                    var (trait, label) = InspectorTraits[i];
                     var tile = ui.Block(group, $"{id}.{i + 1}",
                         new Rect(i % columns * (firstCell.width + gapX), i / columns * (firstCell.height + gapY),
                             firstCell.width, firstCell.height), cellColor ?? Linen);
@@ -166,20 +170,30 @@ namespace BreedingWorld
                     grades[i] = ui.Label(tile.transform, "", new Rect(Vector2.zero, firstCell.size), 30, Wood,
                         TextAnchor.MiddleCenter, true);
                     tile.gameObject.AddComponent<ArchiveCardHover>().Configure(
-                        pointer => ShowTooltip(label, pointer), HideTooltip);
+                        pointer => ShowTooltip(trait, label, pointer), HideTooltip);
                 }
 
                 group.gameObject.SetActive(false);
             }
 
-            internal void Show(CreatureGenotype? genotype)
+            internal void ShowCreature(CreatureArchiveEntry entry) => Show(entry.Genotype, entry);
+
+            internal void Show(CreatureGenotype? genotype, CreatureArchiveEntry entry = null)
             {
+                creature = entry;
                 group.gameObject.SetActive(genotype.HasValue);
                 if (genotype is not CreatureGenotype genes)
                     return;
 
                 for (int i = 0; i < grades.Length; i++)
-                    ShowTraitGrade(grades[i], genes, InspectorTraits[i].Trait);
+                {
+                    CreatureTrait trait = InspectorTraits[i].Trait;
+                    ShowTraitGrade(grades[i], genes, trait);
+                    bool trained = entry?.ExhibitionTraining == trait;
+                    grades[i].fontSize = trained ? 23 : 30;
+                    if (trained)
+                        grades[i].text = ExhibitionTrainingGrades(entry, trait);
+                }
             }
 
             internal void HideTooltip()
@@ -188,7 +202,7 @@ namespace BreedingWorld
                     tooltip.gameObject.SetActive(false);
             }
 
-            private void ShowTooltip(string label, PointerEventData pointer)
+            private void ShowTooltip(CreatureTrait trait, string label, PointerEventData pointer)
             {
                 if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(tooltipLayer, pointer.position,
                     pointer.enterEventCamera, out Vector2 cursor))
@@ -198,6 +212,13 @@ namespace BreedingWorld
                 const float offset = 16;
                 var min = tooltipLayer.InverseTransformPoint(viewport.TransformPoint(viewport.rect.min));
                 var max = tooltipLayer.InverseTransformPoint(viewport.TransformPoint(viewport.rect.max));
+                if (creature?.ExhibitionTraining == trait)
+                    label += " · тренировка";
+                if (creature != null && (creature.ExhibitionRibbons & trait) != CreatureTrait.None)
+                    label += " · розетка";
+                float width = Mathf.Max(212, 24 + label.Length * 11);
+                tooltip.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+                tooltipLabel.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width - 24);
                 Vector2 size = tooltip.sizeDelta;
                 float x = Mathf.Clamp(cursor.x + offset, min.x + inset, max.x - size.x - inset);
                 float y = Mathf.Clamp(cursor.y - offset, min.y + size.y + inset, max.y - inset);

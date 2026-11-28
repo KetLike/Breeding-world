@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 using static BreedingWorld.EggUi;
@@ -13,7 +14,7 @@ namespace BreedingWorld
 
         private readonly RectTransform content;
         private readonly RawImage preview;
-        private readonly Text name, appearance, analysis;
+        private readonly Text name, appearance, analysis, exhibitionHeading, exhibitionRibbons;
         private readonly Text[] grades = new Text[InspectorTraits.Length];
         private readonly Func<CreatureArchiveEntry, Texture2D> getPortrait;
 
@@ -27,8 +28,9 @@ namespace BreedingWorld
             name = ui.Label(content, "", new Rect(193, 13, 513, 43), 29, Wood, bold: true);
             appearance = ui.Label(content, "", new Rect(194, 58, 512, 119), 20, Wood);
             analysis = ui.Label(content, "", new Rect(20, 177, 687, 36), 18, Sage);
-            ui.Label(content, "Выставки", new Rect(20, 219, 685, 26), 19, Sage, bold: true);
+            exhibitionHeading = ui.Label(content, "Выставки", new Rect(20, 219, 685, 26), 19, Sage, bold: true);
             ui.Label(content, "Бои и захват", new Rect(20, 309, 685, 26), 19, Sage, bold: true);
+            exhibitionRibbons = ui.Label(content, "", new Rect(20, 398, 685, 33), 18, Sage);
             for (int i = 0; i < InspectorTraits.Length; i++)
             {
                 int y = i < 3 ? 252 : 342;
@@ -63,8 +65,20 @@ namespace BreedingWorld
             appearance.text = $"Вид · {genes.Species}      Пол · {sex}\n{traits}";
             analysis.text = pet.Analysis == null ? "Сохранённого анализа ДНК пока нет"
                 : $"Анализ ДНК · {pet.Analysis.Code}";
+            exhibitionHeading.text = "Выставки";
             for (int i = 0; i < InspectorTraits.Length; i++)
-                ShowTraitGrade(grades[i], genes, InspectorTraits[i].Trait);
+            {
+                var (trait, label) = InspectorTraits[i];
+                ShowTraitGrade(grades[i], genes, trait);
+                if (pet.ExhibitionTraining == trait)
+                {
+                    grades[i].text = pet.ExhibitionGrade(trait).ToString();
+                    exhibitionHeading.text = $"Выставки · тренировка: {label} {ExhibitionTrainingGrades(pet, trait)}";
+                }
+            }
+            exhibitionRibbons.text = pet.ExhibitionRibbons == CreatureTrait.None ? "" : "Розетки · " +
+                string.Join(", ", InspectorTraits.Where(item => (pet.ExhibitionRibbons & item.Trait) != CreatureTrait.None)
+                    .Select(item => item.Label));
         }
     }
 }

@@ -3542,6 +3542,7 @@ MonoBehaviour:
   inventory: {fileID: 1932284079}
   reception: {fileID: 430815192}
   huntGladeArt: {fileID: 2800000, guid: 304079e38ab24179a34eabd7a34e50e1, type: 3}
+  exhibitionCardArt: {fileID: 2800000, guid: 44755abcc64b4d01af7d404ebdb7efc7, type: 3}
   shopCardArt: {fileID: 2800000, guid: 461ce4a680034d9486577861fab28d2b, type: 3}
   vetCardArt: {fileID: 2800000, guid: b4c5203266c743248fde4469879c7c47, type: 3}
   listingsCardArt: {fileID: 2800000, guid: 4b1235880c6748bf8298dc5eaeefb39f, type: 3}

@@ -23,6 +23,10 @@ namespace BreedingWorld
             public string lastHuntCompanionId;
             public string pendingHuntCatchId;
             public HuntBaitSave[] huntBaits;
+            public double nextExhibitionAt;
+            public ExhibitionCupSave[] exhibitionCups;
+            public int[] awardStandCups;
+            public string[] pendingExhibitionTraining;
             public CreatureSave[] creatures;
             public ResidentSave[] residents;
             public string[] heldFizz;
@@ -44,6 +48,12 @@ namespace BreedingWorld
         }
 
         [Serializable]
+        internal sealed class ExhibitionCupSave
+        {
+            public string[] team;
+        }
+
+        [Serializable]
         internal sealed class CreatureSave
         {
             public string id, name;
@@ -51,6 +61,7 @@ namespace BreedingWorld
             public AppearanceSave appearance;
             public int analysisNumber;
             public bool sterilized;
+            public CreatureTrait exhibitionTraining, exhibitionRibbons;
         }
 
         [Serializable]
@@ -169,6 +180,10 @@ namespace BreedingWorld
                 pendingHuntCatchId = PendingHuntCatch?.Id,
                 huntBaits = HuntBait.Catalogue.Where(huntBaitStock.ContainsKey)
                     .Select(bait => new HuntBaitSave { id = bait.Id, count = huntBaitStock[bait] }).ToArray(),
+                nextExhibitionAt = nextExhibitionAt,
+                exhibitionCups = exhibitionCups.Select(team => new ExhibitionCupSave { team = team.ToArray() }).ToArray(),
+                awardStandCups = awardStandCups.ToArray(),
+                pendingExhibitionTraining = PendingExhibitionTrainees.Select(entry => entry.Id).ToArray(),
                 lastAnalysisNumber = lastDnaAnalysisNumber,
                 incubatorLevel = (int)CurrentIncubatorLevel,
                 hasGenoscope = HasGenoscope,
@@ -184,6 +199,8 @@ namespace BreedingWorld
                     secondParent = entry.SecondParent?.Id,
                     analysisNumber = entry.Analysis?.Number ?? 0,
                     sterilized = entry.IsSterilized,
+                    exhibitionTraining = entry.ExhibitionTraining,
+                    exhibitionRibbons = entry.ExhibitionRibbons,
                     appearance = StartingFizz.Contains(entry) && !StarterFizzPair.IsStarterId(entry.Id) ? null
                         : new AppearanceSave(entry.Genotype, entry.Eye, entry.Mouth)
                 }).ToArray(),
@@ -230,6 +247,7 @@ namespace BreedingWorld
         {
             Require(saved != null && saved.successfulHunts >= 0 && InRange(saved.elapsed, 0, double.MaxValue) &&
                 InRange(saved.nextHuntAt, 0, saved.elapsed + HuntCooldown) &&
+                InRange(saved.nextExhibitionAt, 0, saved.elapsed + ExhibitionInterval) &&
                 InRange(saved.nextBreedingCheck - saved.elapsed, 0, BreedingCheckInterval + .001) &&
                 saved.nextBreedingCheck > saved.elapsed && saved.coins >= 0 && saved.foodPacks >= 0 &&
                 saved.newbornNumber >= 0 && saved.lastAnalysisNumber >= 0 &&
@@ -254,6 +272,7 @@ namespace BreedingWorld
                 HasCompletedHunt = saved.hasCompletedHunt,
                 SuccessfulHunts = saved.successfulHunts,
                 nextHuntAt = saved.nextHuntAt,
+                nextExhibitionAt = saved.nextExhibitionAt,
                 lastHuntCompanionId = saved.lastHuntCompanionId,
                 CageCount = saved.cages.Length,
                 // Old saves already had both instruments and the full incubator.
@@ -309,6 +328,11 @@ namespace BreedingWorld
                 }
                 if (record.sterilized)
                     creature.Sterilize();
+                if (record.exhibitionTraining != CreatureTrait.None)
+                    Require(creature.TryTrainForExhibition(record.exhibitionTraining));
+                CreatureTrait allowedRibbons = TeamExhibition.Traits & creature.Genotype.ActiveTraits;
+                Require((record.exhibitionRibbons & ~allowedRibbons) == CreatureTrait.None);
+                creature.AwardExhibitionRibbon(record.exhibitionRibbons);
                 Require(creatures.TryAdd(record.id, creature));
                 if (number == 0)
                     starters.Add(creature);
@@ -359,6 +383,25 @@ namespace BreedingWorld
                 Require(!restored.locations.ContainsKey(entry) && !restored.heldFizz.Contains(entry));
                 restored.heldFizz.Add(entry);
             }
+            ExhibitionCupSave[] cups = saved.exhibitionCups ?? Array.Empty<ExhibitionCupSave>();
+            Require(cups.Length <= TeamExhibition.Classes.Count);
+            for (int i = 0; i < cups.Length; i++)
+            {
+                string[] team = cups[i]?.team;
+                Require(team?.Length == TeamExhibition.Classes[i].Rings.Count &&
+                    team.All(name => ValidatedFizzName(name) == name && name != null));
+                restored.exhibitionCups.Add(team.ToArray());
+            }
+            restored.RestoreAwardStand(saved.awardStandCups);
+            string[] trainees = saved.pendingExhibitionTraining ?? Array.Empty<string>();
+            Require(trainees.Length <= TeamExhibition.Classes.Max(exhibition => exhibition.Rings.Count) &&
+                trainees.Length == trainees.Distinct().Count());
+            foreach (string id in trainees)
+            {
+                CreatureArchiveEntry trainee = FindCreature(id);
+                Require(restored.OwnsFizz(trainee) && trainee.CanTrainForExhibition);
+            }
+            restored.pendingExhibitionTraining = trainees.ToArray();
             if (!string.IsNullOrEmpty(saved.pendingHuntCatchId))
             {
                 CreatureArchiveEntry caught = FindCreature(saved.pendingHuntCatchId);

@@ -13,6 +13,8 @@ namespace BreedingWorld
         internal readonly StarterMouth Mouth;
         internal DnaAnalysis Analysis { get; private set; }
         internal bool IsSterilized { get; private set; }
+        internal CreatureTrait ExhibitionTraining { get; private set; }
+        internal CreatureTrait ExhibitionRibbons { get; private set; }
         internal readonly CreatureGenotype Genotype;
         internal readonly CreatureArchiveEntry FirstParent, SecondParent;
         internal StarterPalette PortraitPalette => Genotype.Palette;
@@ -38,6 +40,27 @@ namespace BreedingWorld
         internal void Rename(string name) => Name = name;
         internal void Analyze(int number) => Analysis = new DnaAnalysis(number, Genotype);
         internal void Sterilize() => IsSterilized = true;
+
+        internal GeneGrade ExhibitionGrade(CreatureTrait trait) =>
+            ExhibitionTraining == trait && trait != CreatureTrait.None
+                ? Genotype.Grades[trait] + 1 : Genotype.Grades[trait];
+
+        internal bool CanTrainForExhibition => CanTrainExhibitionTrait(CreatureTrait.Exterior) ||
+            CanTrainExhibitionTrait(CreatureTrait.Plasticity) || CanTrainExhibitionTrait(CreatureTrait.Composure);
+
+        internal bool CanTrainExhibitionTrait(CreatureTrait trait) => ExhibitionTraining == CreatureTrait.None &&
+            TeamExhibition.IsExhibitionTrait(trait) && Genotype.IsTraitActive(trait) && Genotype.Grades[trait] < GeneGrade.SS;
+
+        internal bool TryTrainForExhibition(CreatureTrait trait)
+        {
+            if (!CanTrainExhibitionTrait(trait))
+                return false;
+
+            ExhibitionTraining = trait;
+            return true;
+        }
+
+        internal void AwardExhibitionRibbon(CreatureTrait traits) => ExhibitionRibbons |= traits;
     }
 
     internal sealed class DnaAnalysis
