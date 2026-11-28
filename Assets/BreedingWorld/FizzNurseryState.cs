@@ -7,7 +7,7 @@ namespace BreedingWorld
 {
     internal sealed partial class FizzNurseryState
     {
-        internal const int StartingCageCount = 4;
+        internal const int StartingCageCount = 2;
         internal const int MaxCageCount = 8;
         internal const int Capacity = 6;
         internal const int MaxFizzNameLength = 20;
@@ -36,7 +36,11 @@ namespace BreedingWorld
         {
             get
             {
-                session ??= CreateNew();
+                if (session == null)
+                {
+                    StarterFizzPair[] choices = StarterFizzPair.CreateChoices();
+                    session = CreateNew(choices[0], choices[1]);
+                }
                 session.Synchronize();
                 return session;
             }
@@ -45,34 +49,23 @@ namespace BreedingWorld
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetSession() => session = null;
 
-        internal static FizzNurseryState CreateNew() => new(Time.timeAsDouble, populate: true);
+        internal static FizzNurseryState CreateNew(StarterFizzPair first, StarterFizzPair second)
+        {
+            var fresh = new FizzNurseryState(Time.timeAsDouble)
+            {
+                StartingFizz = new[] { first.First, first.Second, second.First, second.Second },
+                CurrentIncubatorLevel = IncubatorLevel.Basic
+            };
+            for (int i = 0; i < fresh.StartingFizz.Count; i++)
+                fresh.AddResident(fresh.StartingFizz[i], i / 2);
+            return fresh;
+        }
 
         internal static void UseSession(FizzNurseryState state) => session = state;
 
-        private FizzNurseryState(double timeOrigin, bool populate)
-        {
-            this.timeOrigin = timeOrigin;
-            StartingFizz = CreatureArchive.Creatures.Where(entry => entry.Species == CreatureSpecies.Fizz)
-                .Select(entry => new CreatureArchiveEntry(entry.Id, entry.Name, entry.Species, entry.Eye, entry.Mouth,
-                    entry.Analysis, entry.Genotype)).ToArray();
-            if (!populate)
-                return;
+        private FizzNurseryState(double timeOrigin) => this.timeOrigin = timeOrigin;
 
-            lastDnaAnalysisNumber = StartingFizz.Select(entry => entry.Analysis?.Number ?? 0).DefaultIfEmpty().Max();
-            foreach (CreatureArchiveEntry entry in StartingFizz)
-            {
-                int cage = entry.Id switch
-                {
-                    "sun" or "lilac" => 0,
-                    "mint" or "spark" => 1,
-                    "obsidian" or "granite" or "bindweed" or "dew" or "clover" => 2,
-                    _ => -1
-                };
-                AddResident(entry, cage);
-            }
-        }
-
-        internal IReadOnlyList<CreatureArchiveEntry> StartingFizz { get; }
+        private IReadOnlyList<CreatureArchiveEntry> StartingFizz { get; set; }
         internal int CageCount { get; private set; } = StartingCageCount;
         internal bool OwnsCage(int cage) => (uint)cage < (uint)CageCount;
         internal IReadOnlyList<CreatureArchiveEntry> Roster => roster;

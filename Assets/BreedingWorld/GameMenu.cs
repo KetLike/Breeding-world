@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -15,7 +16,7 @@ namespace BreedingWorld
         private const string TitleScene = "MainMenu";
         private const double AutosaveInterval = 10 * 60;
 
-        private enum Page { Gameplay, Title, Pause, NewSlots, LoadSlots, ConfirmNew, ConfirmReturn }
+        private enum Page { Gameplay, Title, Pause, NewSlots, LoadSlots, ConfirmNew, StarterPairs, ConfirmReturn }
 
         private static GameMenu instance;
         private static int gameplayEscapeFrame = -1;
@@ -26,6 +27,8 @@ namespace BreedingWorld
         private int currentSlot = -1;
         private int selectedSlot;
         private GameSaveStore.SlotStatus selectedSlotStatus;
+        private StarterFizzPair[] starterPairs;
+        private readonly List<int> selectedStarterPairs = new();
         private double nextAutosave;
         private double nextSimulationUpdate;
         private bool switchingScene;
@@ -168,6 +171,9 @@ namespace BreedingWorld
                 case Page.ConfirmNew:
                     Show(Page.NewSlots);
                     break;
+                case Page.StarterPairs:
+                    Show(Page.ConfirmNew);
+                    break;
                 case Page.ConfirmReturn:
                     Show(Page.Pause);
                     break;
@@ -181,9 +187,20 @@ namespace BreedingWorld
             Show(Page.ConfirmNew);
         }
 
+        private void OpenStarterSelection()
+        {
+            starterPairs = StarterFizzPair.CreateChoices();
+            selectedStarterPairs.Clear();
+            Show(Page.StarterPairs);
+        }
+
         private void StartNewGame()
         {
-            FizzNurseryState fresh = FizzNurseryState.CreateNew();
+            if (switchingScene || page != Page.StarterPairs || selectedStarterPairs.Count != StarterFizzPair.SelectionCount)
+                return;
+
+            FizzNurseryState fresh = FizzNurseryState.CreateNew(starterPairs[selectedStarterPairs[0]],
+                starterPairs[selectedStarterPairs[1]]);
             if (!saves.Write(selectedSlot, GameSaveStore.FirstRoom, fresh))
             {
                 SetNotice("Не удалось записать сохранение.", error: true);

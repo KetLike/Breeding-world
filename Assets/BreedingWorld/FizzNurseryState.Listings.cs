@@ -47,6 +47,11 @@ namespace BreedingWorld
 
         internal bool CanUse(CreatureGenotype genes) => IsValid && CanRequest(parameter, genes);
 
+        internal bool ExceedsGradeCap(GeneGrade cap) => IsGrade && value > (int)cap;
+
+        internal BuyerRequirement WithGradeCap(GeneGrade cap) =>
+            ExceedsGradeCap(cap) ? new BuyerRequirement(parameter, (int)cap) : this;
+
         internal static BuyerRequirement Create(BuyerParameter parameter, CreatureArchiveEntry subject)
         {
             var requirement = new BuyerRequirement(parameter, 0);
@@ -155,12 +160,20 @@ namespace BreedingWorld
 
         private static int RankTier(int prestige) => Math.Min(MaxExtraRequirements - 2, prestige / PrestigePerLevel);
         private static int MinimumRequirements(int tier) => Math.Max(0, tier - 2);
+        private static GeneGrade GradeCapForTier(int tier) => tier switch
+        {
+            <= 1 => GeneGrade.B,
+            2 => GeneGrade.A,
+            3 => GeneGrade.S,
+            _ => GeneGrade.SS
+        };
 
         internal static BuyerListing Roll(int level, BuyerListing[] current, CreatureArchiveEntry[] examples)
         {
             int[] available = Enumerable.Range(0, Buyers.Length)
                 .Where(index => !current.Any(listing => listing?.buyer == index)).ToArray();
             int tier = level - 1;
+            GeneGrade gradeCap = GradeCapForTier(tier);
             int count = Random.Range(MinimumRequirements(tier), 3 + tier);
             var subject = examples[Random.Range(0, examples.Length)];
             var parameters = Parameters.Where(parameter => BuyerRequirement.CanRequest(parameter, subject.Genotype)).ToArray();
@@ -169,7 +182,7 @@ namespace BreedingWorld
             {
                 int other = Random.Range(i, parameters.Length);
                 (parameters[i], parameters[other]) = (parameters[other], parameters[i]);
-                extra[i] = BuyerRequirement.Create(parameters[i], subject);
+                extra[i] = BuyerRequirement.Create(parameters[i], subject).WithGradeCap(gradeCap);
             }
 
             return new BuyerListing
@@ -194,7 +207,8 @@ namespace BreedingWorld
         internal BuyerListing WithSupportedRequirements()
         {
             var example = CreatureArchive.Creatures[buyer % CreatureArchive.Creatures.Count];
-            if (requirements.All(requirement => requirement.CanUse(example.Genotype)))
+            GeneGrade gradeCap = GradeCapForTier(RankTier(prestige));
+            if (requirements.All(requirement => requirement.CanUse(example.Genotype) && !requirement.ExceedsGradeCap(gradeCap)))
                 return this;
 
             var available = Parameters.Where(parameter => BuyerRequirement.CanRequest(parameter, example.Genotype))
@@ -203,8 +217,11 @@ namespace BreedingWorld
             var updated = (BuyerRequirement[])requirements.Clone();
             int next = 0;
             for (int i = 0; i < updated.Length; i++)
-                if (!updated[i].CanUse(example.Genotype))
-                    updated[i] = BuyerRequirement.Create(available[next++], example);
+            {
+                var requirement = updated[i].CanUse(example.Genotype)
+                    ? updated[i] : BuyerRequirement.Create(available[next++], example);
+                updated[i] = requirement.WithGradeCap(gradeCap);
+            }
 
             return new BuyerListing { buyer = buyer, prestige = prestige, pinned = pinned, requirements = updated };
         }

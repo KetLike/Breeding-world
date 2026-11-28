@@ -162,7 +162,7 @@ namespace BreedingWorld
                     secondParent = entry.SecondParent?.Id,
                     analysisNumber = entry.Analysis?.Number ?? 0,
                     sterilized = entry.IsSterilized,
-                    appearance = StartingFizz.Contains(entry) ? null
+                    appearance = StartingFizz.Contains(entry) && !StarterFizzPair.IsStarterId(entry.Id) ? null
                         : new AppearanceSave(entry.Genotype, entry.Eye, entry.Mouth)
                 }).ToArray(),
                 residents = roster.Select(entry =>
@@ -219,7 +219,7 @@ namespace BreedingWorld
                 saved.cages != null && saved.cages.Length <= MaxCageCount &&
                 saved.storedEggs != null && saved.incubator != null);
 
-            var restored = new FizzNurseryState(Time.timeAsDouble - saved.elapsed, populate: false)
+            var restored = new FizzNurseryState(Time.timeAsDouble - saved.elapsed)
             {
                 simulatedUntil = saved.elapsed,
                 nextBreedingCheck = saved.nextBreedingCheck,
@@ -236,7 +236,9 @@ namespace BreedingWorld
                 CageLevel = saved.fizzCageLevel == 0 ? FizzCageLevel.LargeBed : (FizzCageLevel)saved.fizzCageLevel
             };
             Require(restored.HasIncubator || !restored.HasGenoscope && saved.heldFizz.Length == 0);
-            var starters = restored.StartingFizz.ToDictionary(entry => entry.Id);
+            var legacyStarters = CreatureArchive.Creatures.Where(entry => entry.Species == CreatureSpecies.Fizz)
+                .ToDictionary(entry => entry.Id, StringComparer.Ordinal);
+            var starters = new List<CreatureArchiveEntry>();
             var creatures = new Dictionary<string, CreatureArchiveEntry>(StringComparer.Ordinal);
             // Build older creatures first, so parent references always point to existing entries.
             foreach (CreatureSave record in saved.creatures.OrderBy(record => BirthNumber(record?.id)))
@@ -244,10 +246,19 @@ namespace BreedingWorld
                 Require(record != null && !string.IsNullOrEmpty(record.id) && ValidatedFizzName(record.name) != null &&
                     record.analysisNumber >= 0);
                 bool hasParents = !string.IsNullOrEmpty(record.firstParent) || !string.IsNullOrEmpty(record.secondParent);
-                if (!starters.TryGetValue(record.id, out CreatureArchiveEntry creature))
+                int number = BirthNumber(record.id);
+                CreatureArchiveEntry creature;
+                if (legacyStarters.TryGetValue(record.id, out CreatureArchiveEntry template))
                 {
-                    int number = BirthNumber(record.id);
-                    Require(number > 0 && number <= saved.newbornNumber && record.appearance != null);
+                    Require(!hasParents);
+                    creature = new CreatureArchiveEntry(template.Id, record.name, template.Species, template.Eye,
+                        template.Mouth, template.Analysis, template.Genotype);
+                }
+                else
+                {
+                    bool isStarter = StarterFizzPair.IsStarterId(record.id);
+                    Require(record.appearance != null &&
+                        (isStarter ? !hasParents : number > 0 && number <= saved.newbornNumber));
                     CreatureArchiveEntry first = null, second = null;
                     if (hasParents)
                     {
@@ -261,11 +272,6 @@ namespace BreedingWorld
                         appearance.Eye, appearance.Mouth, genotype: appearance.Genes,
                         firstParent: first, secondParent: second);
                 }
-                else
-                {
-                    Require(!hasParents);
-                }
-                creature.Rename(record.name);
                 if (record.analysisNumber > 0)
                 {
                     if (creature.Analysis == null)
@@ -276,8 +282,19 @@ namespace BreedingWorld
                 if (record.sterilized)
                     creature.Sterilize();
                 Require(creatures.TryAdd(record.id, creature));
+                if (number == 0)
+                    starters.Add(creature);
             }
-            Require(starters.Keys.All(creatures.ContainsKey));
+            if (starters.Count == legacyStarters.Count && legacyStarters.Keys.All(creatures.ContainsKey))
+            {
+                restored.StartingFizz = legacyStarters.Keys.Select(FindCreature).ToArray();
+            }
+            else
+            {
+                Require(starters.Count == StarterFizzPair.SelectionCount * 2 &&
+                    starters.All(entry => StarterFizzPair.IsStarterId(entry.Id)));
+                restored.StartingFizz = starters;
+            }
             var analysisNumbers = creatures.Values.Where(entry => entry.Analysis != null)
                 .Select(entry => entry.Analysis.Number).ToArray();
             Require(analysisNumbers.Distinct().Count() == analysisNumbers.Length);

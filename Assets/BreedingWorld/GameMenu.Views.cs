@@ -54,6 +54,7 @@ namespace BreedingWorld
 
         private void ReleaseCanvas()
         {
+            ReleaseStarterSelection();
             ui.Release();
             Destroy(titleShade);
         }
@@ -66,6 +67,8 @@ namespace BreedingWorld
                 pageRoot.gameObject.SetActive(false);
                 Destroy(pageRoot.gameObject);
             }
+            if (page == Page.StarterPairs)
+                ReleaseStarterSelection();
             controls.Clear();
             notice = null;
             launcher = null;
@@ -95,6 +98,7 @@ namespace BreedingWorld
                 Page.NewSlots => BuildSlots(center, newGame: true),
                 Page.LoadSlots => BuildSlots(center, newGame: false),
                 Page.ConfirmNew => BuildNewConfirmation(center),
+                Page.StarterPairs => BuildStarterSelection(center),
                 Page.ConfirmReturn => BuildReturnConfirmation(center),
                 _ => null
             };
@@ -215,7 +219,7 @@ namespace BreedingWorld
             string message = overwrites
                 ? $"Новая игра в слоте {selectedSlot + 1} заменит существующее сохранение."
                 : $"Начать новую игру в слоте {selectedSlot + 1}?";
-            return BuildConfirmation(root, "Новая игра", message, overwrites ? "Перезаписать" : "Начать игру", StartNewGame);
+            return BuildConfirmation(root, "Новая игра", message, "Далее", OpenStarterSelection);
         }
 
         private Button BuildReturnConfirmation(Transform root) => BuildConfirmation(root, "В главное меню",
@@ -278,12 +282,12 @@ namespace BreedingWorld
 
         private void SetNavigation(Button initial)
         {
-            controls.RemoveAll(button => !button.interactable);
-            for (int i = 0; i < controls.Count; i++)
+            var available = controls.FindAll(button => button.interactable);
+            for (int i = 0; i < available.Count; i++)
             {
-                Button previous = controls[(i + controls.Count - 1) % controls.Count];
-                Button next = controls[(i + 1) % controls.Count];
-                controls[i].navigation = new Navigation
+                Button previous = available[(i + available.Count - 1) % available.Count];
+                Button next = available[(i + 1) % available.Count];
+                available[i].navigation = new Navigation
                 {
                     mode = Navigation.Mode.Explicit,
                     selectOnUp = previous,
