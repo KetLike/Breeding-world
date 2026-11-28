@@ -17,6 +17,11 @@ namespace BreedingWorld
             public int lastAnalysisNumber;
             public int incubatorLevel;
             public bool hasGenoscope;
+            public bool hasCompletedHunt;
+            public double nextHuntAt;
+            public string lastHuntCompanionId;
+            public string pendingHuntCatchId;
+            public HuntBaitSave[] huntBaits;
             public CreatureSave[] creatures;
             public ResidentSave[] residents;
             public string[] heldFizz;
@@ -28,6 +33,13 @@ namespace BreedingWorld
             public int nurseryRatingPoints;
             public BuyerListing[] buyerListings;
             public double nextBuyerRefreshAt;
+        }
+
+        [Serializable]
+        internal sealed class HuntBaitSave
+        {
+            public string id;
+            public int count;
         }
 
         [Serializable]
@@ -130,6 +142,8 @@ namespace BreedingWorld
             // A descendant or egg can be the only remaining reference to a sold parent.
             var pending = new Stack<CreatureArchiveEntry>(StartingFizz.Concat(OwnedFizz).Concat(
                 allEggs.SelectMany(egg => new[] { egg.FirstParent, egg.SecondParent })));
+            if (PendingHuntCatch != null)
+                pending.Push(PendingHuntCatch);
             while (pending.TryPop(out CreatureArchiveEntry descendant))
             {
                 if (!creatures.Add(descendant))
@@ -146,7 +160,13 @@ namespace BreedingWorld
                 nextBreedingCheck = nextBreedingCheck,
                 coins = Coins,
                 foodPacks = FoodPacks,
-                newbornNumber = newbornNumber,
+                newbornNumber = creatureNumber,
+                hasCompletedHunt = HasCompletedHunt,
+                nextHuntAt = nextHuntAt,
+                lastHuntCompanionId = lastHuntCompanionId,
+                pendingHuntCatchId = PendingHuntCatch?.Id,
+                huntBaits = HuntBait.Catalogue.Where(huntBaitStock.ContainsKey)
+                    .Select(bait => new HuntBaitSave { id = bait.Id, count = huntBaitStock[bait] }).ToArray(),
                 lastAnalysisNumber = lastDnaAnalysisNumber,
                 incubatorLevel = (int)CurrentIncubatorLevel,
                 hasGenoscope = HasGenoscope,
@@ -207,6 +227,7 @@ namespace BreedingWorld
         internal static FizzNurseryState Restore(Progress saved)
         {
             Require(saved != null && InRange(saved.elapsed, 0, double.MaxValue) &&
+                InRange(saved.nextHuntAt, 0, saved.elapsed + HuntCooldown) &&
                 InRange(saved.nextBreedingCheck - saved.elapsed, 0, BreedingCheckInterval + .001) &&
                 saved.nextBreedingCheck > saved.elapsed && saved.coins >= 0 && saved.foodPacks >= 0 &&
                 saved.newbornNumber >= 0 && saved.lastAnalysisNumber >= 0 &&
@@ -227,7 +248,10 @@ namespace BreedingWorld
                 FoodPacks = saved.foodPacks,
                 NurseryRatingPoints = saved.nurseryRating > 0
                     ? MigrateLegacyRating(saved.nurseryRating) : saved.nurseryRatingPoints,
-                newbornNumber = saved.newbornNumber,
+                creatureNumber = saved.newbornNumber,
+                HasCompletedHunt = saved.hasCompletedHunt,
+                nextHuntAt = saved.nextHuntAt,
+                lastHuntCompanionId = saved.lastHuntCompanionId,
                 CageCount = saved.cages.Length,
                 // Old saves already had both instruments and the full incubator.
                 CurrentIncubatorLevel = saved.incubatorLevel == 0 ? IncubatorLevel.Preview : (IncubatorLevel)saved.incubatorLevel,
@@ -241,12 +265,12 @@ namespace BreedingWorld
             var starters = new List<CreatureArchiveEntry>();
             var creatures = new Dictionary<string, CreatureArchiveEntry>(StringComparer.Ordinal);
             // Build older creatures first, so parent references always point to existing entries.
-            foreach (CreatureSave record in saved.creatures.OrderBy(record => BirthNumber(record?.id)))
+            foreach (CreatureSave record in saved.creatures.OrderBy(record => CreatureNumber(record?.id)))
             {
                 Require(record != null && !string.IsNullOrEmpty(record.id) && ValidatedFizzName(record.name) != null &&
                     record.analysisNumber >= 0);
                 bool hasParents = !string.IsNullOrEmpty(record.firstParent) || !string.IsNullOrEmpty(record.secondParent);
-                int number = BirthNumber(record.id);
+                int number = CreatureNumber(record.id);
                 CreatureArchiveEntry creature;
                 if (legacyStarters.TryGetValue(record.id, out CreatureArchiveEntry template))
                 {
@@ -259,11 +283,12 @@ namespace BreedingWorld
                     bool isStarter = StarterFizzPair.IsStarterId(record.id);
                     Require(record.appearance != null &&
                         (isStarter ? !hasParents : number > 0 && number <= saved.newbornNumber));
+                    Require(!hasParents || !record.id.StartsWith(CaughtIdPrefix, StringComparison.Ordinal));
                     CreatureArchiveEntry first = null, second = null;
                     if (hasParents)
                     {
                         Require(record.firstParent != record.secondParent &&
-                            BirthNumber(record.firstParent) < number && BirthNumber(record.secondParent) < number);
+                            CreatureNumber(record.firstParent) < number && CreatureNumber(record.secondParent) < number);
                         first = FindCreature(record.firstParent);
                         second = FindCreature(record.secondParent);
                     }
@@ -331,6 +356,13 @@ namespace BreedingWorld
                 Require(!restored.locations.ContainsKey(entry) && !restored.heldFizz.Contains(entry));
                 restored.heldFizz.Add(entry);
             }
+            if (!string.IsNullOrEmpty(saved.pendingHuntCatchId))
+            {
+                CreatureArchiveEntry caught = FindCreature(saved.pendingHuntCatchId);
+                Require(restored.HasCompletedHunt && caught.Id.StartsWith(CaughtIdPrefix, StringComparison.Ordinal) &&
+                    !restored.OwnsFizz(caught) && caught.Analysis == null && !caught.IsSterilized);
+                restored.PendingHuntCatch = caught;
+            }
 
             FizzEgg RestoreEgg(EggSave record, double rate)
             {
@@ -389,12 +421,23 @@ namespace BreedingWorld
             }
             else
                 Require(restored.NurseryRatingPoints == 0);
+
+            foreach (HuntBaitSave record in saved.huntBaits ?? Array.Empty<HuntBaitSave>())
+            {
+                HuntBait bait = HuntBait.Catalogue.FirstOrDefault(offer => offer.Id == record?.id);
+                Require(bait != null && record.count > 0 && restored.huntBaitStock.TryAdd(bait, record.count));
+            }
             return restored;
         }
 
-        private static int BirthNumber(string id) =>
-            id != null && id.StartsWith("newborn-", StringComparison.Ordinal) &&
-            int.TryParse(id.AsSpan("newborn-".Length), out int number) ? number : 0;
+        private static int CreatureNumber(string id)
+        {
+            if (id == null)
+                return 0;
+            string prefix = id.StartsWith(CaughtIdPrefix, StringComparison.Ordinal) ? CaughtIdPrefix : "newborn-";
+            return id.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(id.AsSpan(prefix.Length), out int number) ? number : 0;
+        }
 
         private static bool InRange(double value, double min, double max) => value >= min && value <= max;
 

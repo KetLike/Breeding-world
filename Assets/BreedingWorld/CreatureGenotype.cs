@@ -38,7 +38,7 @@ namespace BreedingWorld
         public CreatureTrait ActiveTraits => TraitsFor(SpeciesDefinition);
         public bool IsTraitActive(CreatureTrait trait) => trait != CreatureTrait.None && (ActiveTraits & trait) == trait;
 
-        private static CreatureTrait TraitsFor(CreatureSpecies species) =>
+        internal static CreatureTrait TraitsFor(CreatureSpecies species) =>
             species.Id == CreatureSpecies.Fizz.Id ? FizzTraits : CreatureTrait.All;
 
         public string SizeLabel => Size switch

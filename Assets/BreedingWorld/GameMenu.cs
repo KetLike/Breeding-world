@@ -47,6 +47,9 @@ namespace BreedingWorld
         internal static bool AllowsGameplayInput =>
             instance == null || instance.page == Page.Gameplay && !instance.switchingScene;
 
+        internal static bool SaveActiveGame() =>
+            instance == null || instance.currentSlot < 0 || instance.state == null || instance.SaveCurrent();
+
         internal static bool UseGameplayEscape()
         {
             if (Keyboard.current?.escapeKey.wasPressedThisFrame != true ||

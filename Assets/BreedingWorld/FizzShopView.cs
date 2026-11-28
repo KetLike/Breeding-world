@@ -85,6 +85,11 @@ namespace BreedingWorld
             BuildVet();
             BuildTechnicalShop();
             BuildListings();
+            BuildBaitShop();
+            BuildFrontDoor();
+            BuildHuntSetup();
+            BuildHuntEncounter();
+            BuildHuntResult();
             ShowComputerPage(ComputerPage.Hub);
             view.gameObject.SetActive(false);
             view.gameObject.AddComponent<RoomOverlay>();
@@ -203,6 +208,9 @@ namespace BreedingWorld
             if (!view.gameObject.activeSelf)
                 return;
 
+            if (computerPage == ComputerPage.HuntEncounter && GameMenu.AllowsGameplayInput)
+                UpdateHuntEncounter();
+
             if (Time.unscaledTime >= nextRefresh)
             {
                 nextRefresh = Time.unscaledTime + .25f;
@@ -221,6 +229,14 @@ namespace BreedingWorld
                     RefreshTechnicalShop();
                 else if (computerPage == ComputerPage.Listings)
                     RefreshListingsLive();
+                else if (computerPage == ComputerPage.BaitShop)
+                    RefreshBaitShop();
+                else if (computerPage == ComputerPage.HuntSetup && observedHuntRevision != state.HabitatRevision)
+                    RefreshHuntCompanions();
+                else if (computerPage is ComputerPage.FrontDoor or ComputerPage.HuntSetup)
+                    RefreshHuntCooldown();
+                else if (computerPage == ComputerPage.HuntResult)
+                    RefreshHuntResult();
             }
 
             if (!GameMenu.UseGameplayEscape())
@@ -232,6 +248,14 @@ namespace BreedingWorld
                 CancelVetOrder();
             else if (computerPage == ComputerPage.Listings && pendingListingSale.HasValue)
                 CancelListingSale();
+            else if (computerPage == ComputerPage.HuntEncounter)
+                OpenHuntSetup();
+            else if (computerPage == ComputerPage.HuntResult)
+                LeaveHuntResult();
+            else if (computerPage == ComputerPage.HuntSetup)
+                OpenFrontDoor();
+            else if (computerPage == ComputerPage.FrontDoor)
+                Close();
             else if (computerPage != ComputerPage.Hub)
                 OpenComputer();
             else
@@ -440,6 +464,9 @@ namespace BreedingWorld
             Destroy(foodIcon);
             Destroy(eggIcon);
             Destroy(fizzSpeciesIcon);
+            Destroy(standardBaitIcon);
+            Destroy(strongBaitIcon);
+            ReleaseHuntTextures();
             ui?.Release();
         }
     }

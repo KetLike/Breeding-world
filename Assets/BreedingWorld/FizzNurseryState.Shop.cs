@@ -16,6 +16,7 @@ namespace BreedingWorld
         internal const int SterilizationPrice = 15;
 
         private int lastDnaAnalysisNumber;
+        private readonly Dictionary<HuntBait, int> huntBaitStock = new();
 
         internal int Coins { get; private set; } = FoodPrice;
         internal int FoodPacks { get; private set; } = 3;
@@ -23,6 +24,35 @@ namespace BreedingWorld
         internal IEnumerable<CreatureArchiveEntry> OwnedFizz => roster.Concat(heldFizz);
         internal IEnumerable<CreatureArchiveEntry> DnaArchive => OwnedFizz.Where(entry => entry.Analysis != null)
             .OrderBy(entry => entry.Analysis.Number);
+
+        internal int HuntBaitCount(HuntBait bait) =>
+            bait != null && huntBaitStock.TryGetValue(bait, out int count) ? count : 0;
+
+        internal bool CanBuyHuntBait(HuntBait bait) =>
+            bait != null && NurseryRatingLevel >= bait.RequiredRating && Coins >= bait.Price && HuntBaitCount(bait) < int.MaxValue;
+
+        internal bool TryBuyHuntBait(HuntBait bait)
+        {
+            if (!CanBuyHuntBait(bait))
+                return false;
+
+            huntBaitStock[bait] = HuntBaitCount(bait) + 1;
+            Coins -= bait.Price;
+            return true;
+        }
+
+        internal bool TryUseHuntBait(HuntBait bait, CreatureSpecies target, CreatureTrait trait)
+        {
+            int count = HuntBaitCount(bait);
+            if (count == 0 || !bait.Supports(target, trait))
+                return false;
+
+            if (count == 1)
+                huntBaitStock.Remove(bait);
+            else
+                huntBaitStock[bait] = count - 1;
+            return true;
+        }
 
         internal bool CanBuyDnaAnalysis(CreatureArchiveEntry entry) =>
             OwnsFizz(entry) && entry.Analysis == null && Coins >= DnaAnalysisPrice &&

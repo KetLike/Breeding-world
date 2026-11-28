@@ -2832,7 +2832,19 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 1581410988}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls: []
+      m_Calls:
+      - m_Target: {fileID: 1932284081}
+        m_TargetAssemblyTypeName: BreedingWorld.FizzShopView, Assembly-CSharp
+        m_MethodName: OpenFrontDoor
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: ""
+          m_BoolArgument: 0
+        m_CallState: 2
 --- !u!114 &1581410987
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3529,10 +3541,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BreedingWorld.FizzShopView
   inventory: {fileID: 1932284079}
   reception: {fileID: 430815192}
+  huntGladeArt: {fileID: 2800000, guid: 304079e38ab24179a34eabd7a34e50e1, type: 3}
   shopCardArt: {fileID: 2800000, guid: 461ce4a680034d9486577861fab28d2b, type: 3}
   vetCardArt: {fileID: 2800000, guid: b4c5203266c743248fde4469879c7c47, type: 3}
   listingsCardArt: {fileID: 2800000, guid: 4b1235880c6748bf8298dc5eaeefb39f, type: 3}
   technicalShopCardArt: {fileID: 2800000, guid: 19ba70088a774cbe98f309ab1e0a4d37, type: 3}
+  baitShopCardArt: {fileID: 2800000, guid: 67fd32457f53428e95ee3e9e8ba90c68, type: 3}
   techAdvancedRobotArt: {fileID: 3695922828149555121, guid: 37ed450e6b4142b69f4e871c00ac35f5, type: 3}
   techBasicRobotArt: {fileID: 2819174282326937112, guid: 6e403baecf354074959bf6bad6ebb3ea, type: 3}
 --- !u!1 &1944415446

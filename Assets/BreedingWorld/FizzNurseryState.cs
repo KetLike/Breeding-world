@@ -17,6 +17,8 @@ namespace BreedingWorld
         private const double HappinessLossSeconds = 10 * 60;
         private const double GroupRecoverySeconds = 20 * 60;
         private const double PettingBoost = .20;
+        private const double HuntCooldown = 10 * 60;
+        private const string CaughtIdPrefix = "caught-";
 
         private static FizzNurseryState session;
 
@@ -31,6 +33,8 @@ namespace BreedingWorld
         private readonly double[] hydratedSeconds = new double[MaxCageCount];
         private readonly double timeOrigin;
         private double simulatedUntil;
+        private double nextHuntAt;
+        private string lastHuntCompanionId;
 
         internal static FizzNurseryState Session
         {
@@ -69,6 +73,59 @@ namespace BreedingWorld
         internal int CageCount { get; private set; } = StartingCageCount;
         internal bool OwnsCage(int cage) => (uint)cage < (uint)CageCount;
         internal IReadOnlyList<CreatureArchiveEntry> Roster => roster;
+        internal bool HasCompletedHunt { get; private set; }
+        internal double HuntCooldownRemaining => SecondsUntil(nextHuntAt);
+        internal CreatureArchiveEntry PendingHuntCatch { get; private set; }
+
+        internal bool IsHuntCompanionResting(CreatureArchiveEntry entry) =>
+            entry != null && roster.Count > 1 && entry.Id == lastHuntCompanionId;
+
+        internal bool CanTakeOnHunt(CreatureArchiveEntry entry) =>
+            entry != null && locations.ContainsKey(entry) && !IsHuntCompanionResting(entry);
+
+        internal void CompleteHunt(CreatureArchiveEntry companion, CreatureOffspring? wild)
+        {
+            if (PendingHuntCatch != null)
+                return;
+
+            Synchronize();
+            HasCompletedHunt = true;
+            lastHuntCompanionId = companion.Id;
+            if (!wild.HasValue)
+                return;
+
+            int number = ++creatureNumber;
+            CreatureOffspring encounter = wild.Value;
+            CreatureSpecies species = encounter.Genes.SpeciesDefinition;
+            PendingHuntCatch = new CreatureArchiveEntry($"{CaughtIdPrefix}{number}", $"{species.Name} {number}", species,
+                encounter.Eye, encounter.Mouth, genotype: encounter.Genes);
+            nextHuntAt = simulatedUntil + HuntCooldown;
+        }
+
+        internal bool CanPlaceHuntCatch(int cage) =>
+            PendingHuntCatch != null && OwnsCage(cage) && Count(cage) < Capacity;
+
+        internal bool TryPlaceHuntCatch(int cage)
+        {
+            Synchronize();
+            if (!CanPlaceHuntCatch(cage))
+                return false;
+
+            AddNewResident(PendingHuntCatch, cage);
+            PendingHuntCatch = null;
+            HabitatRevision++;
+            return true;
+        }
+
+        internal bool TryReleaseHuntCatch()
+        {
+            if (PendingHuntCatch == null)
+                return false;
+
+            PendingHuntCatch = null;
+            return true;
+        }
+
         internal int CageOf(CreatureArchiveEntry entry) => locations[entry];
         internal IEnumerable<CreatureArchiveEntry> Residents(int cage) => Roster.Where(entry => CageOf(entry) == cage);
         internal int Count(int cage) => population[cage];

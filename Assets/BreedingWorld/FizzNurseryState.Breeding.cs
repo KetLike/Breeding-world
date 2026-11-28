@@ -16,7 +16,7 @@ namespace BreedingWorld
         private readonly List<FizzEgg>[] eggs = Enumerable.Range(0, MaxCageCount)
             .Select(_ => new List<FizzEgg>()).ToArray();
         private double nextBreedingCheck = BreedingCheckInterval;
-        private int newbornNumber;
+        private int creatureNumber;
 
         internal int HabitatRevision { get; private set; }
         internal int NestCapacity => CageLevel switch
@@ -95,23 +95,23 @@ namespace BreedingWorld
                     if (destination < 0)
                         return;
 
-                    AddNewbornToCage(CreateNewborn(nest[0]), destination);
+                    AddNewResident(CreateNewborn(nest[0]), destination);
                     nest.RemoveAt(0);
                     HabitatRevision++;
                 }
             }
         }
 
-        private void AddNewbornToCage(CreatureArchiveEntry newborn, int cage)
+        private void AddNewResident(CreatureArchiveEntry entry, int cage)
         {
-            AddResident(newborn, cage);
-            conditions[newborn].BreedingAvailableAt = simulatedUntil + BreedingCooldown;
+            AddResident(entry, cage);
+            conditions[entry].BreedingAvailableAt = simulatedUntil + BreedingCooldown;
         }
 
         private CreatureArchiveEntry CreateNewborn(FizzEgg egg)
         {
             CreatureOffspring child = egg.Offspring;
-            int number = ++newbornNumber;
+            int number = ++creatureNumber;
             return new CreatureArchiveEntry($"newborn-{number}", $"Физз {number}",
                 child.Genes.SpeciesDefinition, child.Eye, child.Mouth, genotype: child.Genes,
                 firstParent: egg.FirstParent, secondParent: egg.SecondParent);
@@ -119,7 +119,7 @@ namespace BreedingWorld
 
         private int HatchDestination(int home)
         {
-            if (Count(home) < Capacity)
+            if (OwnsCage(home) && Count(home) < Capacity)
                 return home;
 
             int destination = -1;
